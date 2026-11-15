@@ -11,6 +11,13 @@ const {
 } = require('../js/protocol/ProtocolV1');
 
 describe('gameplay protocol v1 runtime validation', () => {
+  test('accepts authority-routed scroll discard requests', () => {
+    const command = createEnvelope('GAME_COMMAND', 1, 0, {
+      command: 'SCROLL_DISCARD', arguments: { scrollKey: 'scroll_ego' },
+    });
+    expect(validateEnvelope(command, { direction: CLIENT_TO_AUTHORITY })).toEqual({ ok: true, errors: [] });
+  });
+
   test('defines a directional schema and delivery intent for every v1 message', () => {
     expect(Object.keys(MESSAGE_DEFINITIONS).sort()).toEqual(
       [...CLIENT_MESSAGE_TYPES, ...AUTHORITY_MESSAGE_TYPES].sort(),

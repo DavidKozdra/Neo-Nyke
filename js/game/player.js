@@ -1167,19 +1167,9 @@ export function confirmWizardPawSelection() {
   };
 
   function getScrollChoiceItems({ ownedOnly = false, rarity = '', exclude = [] } = {}) {
-    // SCROLL_KEYS is a {has()} shim (not iterable), so filter scrolls out via .has()
-    // rather than spreading it — spreading silently excluded nothing before.
-    const excluded = new Set(exclude);
-    const owned = Neo.player?.items || {};
-    return (Neo.ITEM_KEYS || [])
-      .filter(key => (
-        Neo.ITEM_DEFS?.[key]
-        && Neo.ITEM_DEFS[key].rarity !== 'blue'
-        && !excluded.has(key)
-        && !SCROLL_KEYS.has(key)
-      ))
-      .filter(key => !ownedOnly || Number(owned[key] || 0) > 0)
-      .filter(key => !rarity || String(Neo.ITEM_DEFS[key]?.rarity || '').toLowerCase() === rarity)
+    // Present only choices accepted by the shared scroll transaction.
+    return globalThis.NeoNyke.simulation.getScrollItemPool({ player: Neo.player, ownedOnly, rarity, exclude })
+      .filter(key => Neo.ITEM_DEFS?.[key])
       .map(key => {
         const item = Neo.itemRegistry?.get?.(key) || Neo.ITEM_DEFS[key];
         const tags = Array.from(item?.tags || []);
@@ -1522,6 +1512,8 @@ export function confirmWizardPawSelection() {
         picks: state.picks.slice(),
         fromKeys: state.fromKeys.slice(),
       });
+      // Hide this pending prompt locally while the authority processes it.
+      dequeueScrollSelection(state.scrollKey);
     } else {
       const random = Neo.createScopedRandom?.(`scroll:${state.scrollKey}:use:${nextUseSerial}:floor:${Neo.floor}:choices:${selectedScope}`) || Neo.rng;
       const result = globalThis.NeoNyke.simulation.applyCampaignScrollSelection(
@@ -1538,7 +1530,6 @@ export function confirmWizardPawSelection() {
       if (!result?.ok) return;
     }
     Neo.spawnParticle({ x: Neo.player.x, y: Neo.player.y - 28, life: 0.9, text: 'SCROLL SET', c: '#d7f6ff' });
-    dequeueScrollSelection(state.scrollKey);
     Neo.scrollControlSelection = null;
     Neo.setScrollControlModalOpen?.(false);
     Neo.markInventoryPanelDirty?.();
@@ -1556,8 +1547,12 @@ export function confirmWizardPawSelection() {
     // Scrolls are spent on acquisition: dismissing the popup still consumes the
     // scroll (no effect applied) and clears its queued prompt — no take-backs.
     if (state?.scrollKey) {
-      consumeScroll(state.scrollKey);
-      dequeueScrollSelection(state.scrollKey);
+      if (Neo.multiplayerGameView?.active) {
+        Neo.gameSession?.sendGameCommand?.('SCROLL_DISCARD', { scrollKey: state.scrollKey });
+        dequeueScrollSelection(state.scrollKey);
+      } else {
+        globalThis.NeoNyke.simulation.discardCampaignScroll(Neo.player, state.scrollKey);
+      }
       Neo.spawnParticle?.({ x: Neo.player?.x || 0, y: (Neo.player?.y || 0) - 28, life: 0.8, text: 'SCROLL DISCARDED', c: '#9aa6b2' });
       Neo.markInventoryPanelDirty?.();
       Neo.renderInventoryPanel?.();

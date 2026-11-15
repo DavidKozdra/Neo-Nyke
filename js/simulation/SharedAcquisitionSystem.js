@@ -64,6 +64,24 @@
     return pool.slice(0, Math.max(0, Number(count || 0)));
   }
 
+  function consumeCampaignScroll(player, key) {
+    player.items[key] -= 1;
+    if (player.items[key] <= 0) delete player.items[key];
+    if (Array.isArray(player.scrollPendingQueue)) {
+      const pendingIndex = player.scrollPendingQueue.indexOf(key);
+      if (pendingIndex >= 0) player.scrollPendingQueue.splice(pendingIndex, 1);
+    }
+    player.scrollUseSerial = Math.max(0, Math.floor(Number(player.scrollUseSerial || 0))) + 1;
+    inventory.syncEquipmentSlots?.(player);
+  }
+
+  function discardCampaignScroll(player, scrollKey) {
+    const key = String(scrollKey || '');
+    if (!player || !SCROLL_KEYS.has(key) || itemCount(player, key) <= 0) return { ok: false, reason: 'INVALID_SCROLL_SELECTION' };
+    consumeCampaignScroll(player, key);
+    return { ok: true, type: 'SCROLL_DISCARD', scrollKey: key };
+  }
+
   function applyCampaignScrollSelection(player, scrollKey, picks, options = {}) {
     const key = String(scrollKey || '');
     const selected = Array.isArray(picks) ? [...new Set(picks.map(String))] : [];
@@ -84,13 +102,7 @@
       || fromKeys.some(itemKey => getScrollChoiceRarity(itemKey) !== getScrollChoiceRarity(selected[0])))) {
       return { ok: false, reason: 'INVALID_SCROLL_REPLACEMENT' };
     }
-    player.items[key] -= 1;
-    if (player.items[key] <= 0) delete player.items[key];
-    if (Array.isArray(player.scrollPendingQueue)) {
-      const pendingIndex = player.scrollPendingQueue.indexOf(key);
-      if (pendingIndex >= 0) player.scrollPendingQueue.splice(pendingIndex, 1);
-    }
-    player.scrollUseSerial = Math.max(0, Math.floor(Number(player.scrollUseSerial || 0))) + 1;
+    consumeCampaignScroll(player, key);
     let rewardKey = '';
     if (key === 'scroll_reroll') {
       const oldKey = selected[0];
@@ -146,13 +158,14 @@
   // materialize notifications/achievements or authority events from the result.
   function collectCampaignPickup(runState, player, itemKey, options = {}) {
     const key = String(itemKey || '');
-    if (!runState || !player || !definitions.ITEM_DEFS?.[key]) return { ok: false, reason: 'INVALID_ITEM' };
+    const definition = definitions.ITEM_DEFS?.[key] || definitions.SCROLL_DEFS?.[key];
+    if (!runState || !player || !definition) return { ok: false, reason: 'INVALID_ITEM' };
     if (options.noItems) return { ok: false, reason: 'ITEMS_DISABLED' };
     const random = typeof options.random === 'function' ? options.random : deterministicRandom;
     const duplicateChance = Math.max(0, Math.min(0.75, Number(options.duplicateChance || 0)));
     const canDuplicate = options.canDuplicate !== false
       && key !== 'artificer_charger'
-      && definitions.ITEM_DEFS[key]?.rarity !== 'black';
+      && definition.rarity !== 'black';
     const duplicated = canDuplicate && duplicateChance > 0 && random() < duplicateChance;
     const amount = Math.max(1, Math.floor(Number(options.amount || 1))) * (duplicated ? 2 : 1);
     const collected = inventory.collectCampaignItem(player, key, { amount });
@@ -297,6 +310,7 @@
     if (command === 'EXTRA_BATTERY_SELECT') return applyExtraBatterySelection(player, args.moveKey);
     if (command === 'VOUCHER_REDEEM') return redeemCampaignVoucher(player, args.voucherKey, args.itemKey, context);
     if (command === 'SCROLL_APPLY') return applyCampaignScrollSelection(player, args.scrollKey, args.picks, { ...context, fromKeys: args.fromKeys });
+    if (command === 'SCROLL_DISCARD') return discardCampaignScroll(player, args.scrollKey);
     return { ok: false, reason: 'UNKNOWN_ACQUISITION_COMMAND' };
   }
 
@@ -315,6 +329,7 @@
     getSameRarityCampaignItem,
     createCampaignScrollPoolChoices,
     applyCampaignScrollSelection,
+    discardCampaignScroll,
     applyJestersDiceAcquisition,
     collectCampaignPickup, createCampaignJesterGate, useCampaignJesterGate,
     getCampaignRichMansBluesCrystalReward,

@@ -6604,7 +6604,7 @@
         .forEach(action => resolveAllyCommand(state, player, action, emitEvent));
       actions.filter(action => action?.action === 'SPECIAL_ROOM_CHOICE')
         .forEach(action => resolveSpecialRoomCommand(state, player, action, emitEvent, random));
-      actions.filter(action => ['WIZARD_PAW_SELECT', 'EXTRA_BATTERY_SELECT', 'VOUCHER_REDEEM', 'SCROLL_APPLY'].includes(action?.action))
+      actions.filter(action => ['WIZARD_PAW_SELECT', 'EXTRA_BATTERY_SELECT', 'VOUCHER_REDEEM', 'SCROLL_APPLY', 'SCROLL_DISCARD'].includes(action?.action))
         .forEach(action => resolveAcquisitionCommand(state, player, action, emitEvent, random));
       resolveCampaignLazerGlassesTick(state, player, inputs[player.id], emitEvent, random);
       if (player.action !== 'idle' && state.tick - Number(player.actionTick || 0) > 4) player.action = 'idle';

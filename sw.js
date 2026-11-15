@@ -568,7 +568,7 @@ const KOZ_PWA_CONFIG = {
     },
     {
       "url": "/js/game/player.js",
-      "revision": "9ea484a82e3c3573cef0debba561fb59beb6533d56f57fd19050651e45fb8138"
+      "revision": "61c274ed18322057848a2a6bb08fefb0ed74e390d1433a7f11ed48d5263413f6"
     },
     {
       "url": "/js/game/projectile-types.js",
@@ -636,7 +636,7 @@ const KOZ_PWA_CONFIG = {
     },
     {
       "url": "/js/protocol/ProtocolV1.js",
-      "revision": "027bef4bdd9b160a832bc27d1aa65d21024c2e326a31b5749e1fd56d1d45f304"
+      "revision": "3da19e66482a6420e78113c3deaaf886caa520e663e5e70981aa4eee21a4412f"
     },
     {
       "url": "/js/rendering/NetworkGameView.js",
@@ -672,7 +672,7 @@ const KOZ_PWA_CONFIG = {
     },
     {
       "url": "/js/simulation/NetworkCombatSystem.js",
-      "revision": "551dffc90bec4c5b6ebf0a9372793729eadd51f37bb00360a89daf7b10066110"
+      "revision": "b622cebde37209289eff174fde2ba43f17138017bcd09744a130a285567d4ca5"
     },
     {
       "url": "/js/simulation/RandomService.js",
@@ -680,7 +680,7 @@ const KOZ_PWA_CONFIG = {
     },
     {
       "url": "/js/simulation/SharedAcquisitionSystem.js",
-      "revision": "4baa49ddb102f92d7470118325935cd5a92add13b2d7edd1a6d6cdc66f515c43"
+      "revision": "d04d4b72972493bdaa65331e0ae37b835b189b86d159b5e3c6a3672047470f4e"
     },
     {
       "url": "/js/simulation/SharedAllySystem.js",
@@ -1202,13 +1202,13 @@ const KOZ_PWA_CONFIG = {
   "warmOptionalOnInstall": false,
   "manifestSummary": {
     "entries": 297,
-    "bytes": 56886607,
+    "bytes": 56887190,
     "criticalEntries": 237,
-    "criticalBytes": 13920622,
+    "criticalBytes": 13921205,
     "optionalEntries": 60,
     "optionalBytes": 42965985
   },
-  "version": "fada43c170682ef9"
+  "version": "e7bf0a73111db987"
 };
 
 importScripts("/js/vendor/koz-pwa-service-worker-runtime.js");

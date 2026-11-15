@@ -8,6 +8,9 @@ const {
   createCampaignScrollPoolChoices,
   getScrollItemPool,
   applyCampaignScrollSelection,
+  discardCampaignScroll,
+  applyAcquisitionCommand,
+  SCROLL_KEYS,
   applyJestersDiceAcquisition,
   collectCampaignPickup,
   createCampaignJesterGate,
@@ -74,6 +77,15 @@ describe('shared campaign acquisition transactions', () => {
     expect(target.scrollAbundance).toEqual({ items: ['neo_knife', 'anchor_charm'], nextCheckFloor: 6, expiresFloor: 12 });
   });
 
+  test.each([...SCROLL_KEYS])('picking up %s grants and queues every collected copy', scrollKey => {
+    const target = player();
+    const result = collectCampaignPickup({}, target, scrollKey, { duplicateChance: 0.75, random: () => 0 });
+    expect(result).toMatchObject({ ok: true, itemKey: scrollKey, amount: 2, duplicated: true });
+    expect(target.items[scrollKey]).toBe(2);
+    expect(target.scrollPendingQueue).toEqual([scrollKey, scrollKey]);
+    expect(target.equipmentSlots).not.toContain(scrollKey);
+  });
+
   test('scroll reroll consumes the owned relic and grants a same-rarity replacement', () => {
     const target = player({ items: { scroll_reroll: 1, neo_knife: 1 }, scrollPendingQueue: ['scroll_reroll'] });
     const result = applyCampaignScrollSelection(target, 'scroll_reroll', ['neo_knife'], { floorNumber: 2, random: () => 0 });
@@ -81,6 +93,21 @@ describe('shared campaign acquisition transactions', () => {
     expect(result.rewardKey).not.toBe('neo_knife');
     expect(target.items.neo_knife).toBeUndefined();
     expect(target.items[result.rewardKey]).toBe(1);
+  });
+
+  test('discard consumes one scroll without applying its effect and rejects exhausted or non-scroll items', () => {
+    const target = player({ items: { scroll_ego: 1, neo_knife: 1 }, scrollPendingQueue: ['scroll_ego'] });
+    expect(applyAcquisitionCommand(target, 'SCROLL_DISCARD', { scrollKey: 'scroll_ego' }))
+      .toEqual({ ok: true, type: 'SCROLL_DISCARD', scrollKey: 'scroll_ego' });
+    expect(target.items).toEqual({ neo_knife: 1 });
+    expect(target.scrollPendingQueue).toEqual([]);
+    expect(target.scrollUseSerial).toBe(1);
+    expect(target.scrollEgoFloor).toBeUndefined();
+    expect(discardCampaignScroll(target, 'scroll_ego').ok).toBe(false);
+    expect(discardCampaignScroll(target, 'neo_knife').ok).toBe(false);
+    expect(discardCampaignScroll(null, 'scroll_ego').ok).toBe(false);
+    expect(target.items).toEqual({ neo_knife: 1 });
+    expect(target.scrollUseSerial).toBe(1);
   });
 
   test('scroll pool choices are deterministic', () => {

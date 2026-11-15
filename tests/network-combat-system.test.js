@@ -39,6 +39,24 @@ function combatHarness(characterKey = 'princess') {
 }
 
 describe('authoritative network combat system', () => {
+  test('discarding a scroll consumes exactly one queued copy on the authority', () => {
+    const { state, simulation, events } = combatHarness();
+    const player = state.players.p1;
+    player.items = { scroll_ego: 2 };
+    player.scrollPendingQueue = ['scroll_ego', 'scroll_ego'];
+
+    simulation.updateGame({ p1: { actions: [{ action: 'SCROLL_DISCARD', scrollKey: 'scroll_ego' }] } }, 0.05);
+
+    expect(player.items.scroll_ego).toBe(1);
+    expect(player.scrollPendingQueue).toEqual(['scroll_ego']);
+    expect(player.scrollUseSerial).toBe(1);
+    expect(player.scrollEgoFloor).toBeUndefined();
+    expect(events).toContainEqual({
+      eventType: 'ACQUISITION_APPLIED',
+      data: { playerId: 'p1', ok: true, type: 'SCROLL_DISCARD', scrollKey: 'scroll_ego' },
+    });
+  });
+
   test('regenerates Generic Health authoritatively after five seconds without damage', () => {
     const { state, simulation, events } = combatHarness();
     const player = state.players.p1;
