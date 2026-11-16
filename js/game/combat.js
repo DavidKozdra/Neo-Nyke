@@ -6905,15 +6905,14 @@ const EXCALIBUR_HOVER_TIME = 0.7;   // brief spin-in-place flourish after impact
   function collectItem(itemKey) {
     if (Neo.isChallengeActive('no_items')) {
       Neo.spawnParticle({ x: Neo.player.x, y: Neo.player.y - 28, life: 0.85, text: 'NO ITEMS', c: '#ff8a98' });
-      return;
+      return { ok: false, reason: 'ITEMS_DISABLED' };
     }
     const transformedKey = applyLegacyPickupTransforms(itemKey);
     if (transformedKey !== itemKey) {
-      collectItem(transformedKey);
-      return;
+      return collectItem(transformedKey);
     }
     const item = Neo.itemRegistry.get(itemKey);
-    if (!item) return;
+    if (!item) return { ok: false, reason: 'INVALID_ITEM' };
     const runState = { floorSkipPending: Neo.floorSkipPending };
     const sharedCollection = globalThis.NeoNyke?.simulation?.collectCampaignPickup?.(runState, Neo.player, itemKey, {
       duplicateChance: Neo.getItemStats?.()?.itemDuplicateChance,
@@ -6921,7 +6920,7 @@ const EXCALIBUR_HOVER_TIME = 0.7;   // brief spin-in-place flourish after impact
       random: () => Neo.rng(),
       rollItem: (random, excludeKeys) => Neo.rollItemDrop({ random, excludeKeys }),
     });
-    if (!sharedCollection?.ok) return;
+    if (!sharedCollection?.ok) return sharedCollection || { ok: false, reason: 'ACQUISITION_UNAVAILABLE' };
     Neo.floorSkipPending = runState.floorSkipPending;
     const collectCount = sharedCollection.amount;
     const previousCount = sharedCollection.previousCount;
@@ -6971,6 +6970,7 @@ const EXCALIBUR_HOVER_TIME = 0.7;   // brief spin-in-place flourish after impact
         });
       }
     }
+    return sharedCollection;
   }
 
   function updateItemUI() {

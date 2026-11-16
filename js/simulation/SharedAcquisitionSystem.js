@@ -102,16 +102,19 @@
       || fromKeys.some(itemKey => getScrollChoiceRarity(itemKey) !== getScrollChoiceRarity(selected[0])))) {
       return { ok: false, reason: 'INVALID_SCROLL_REPLACEMENT' };
     }
-    consumeCampaignScroll(player, key);
     let rewardKey = '';
     if (key === 'scroll_reroll') {
       const oldKey = selected[0];
       rewardKey = getSameRarityCampaignItem(oldKey, random);
+      const previousCount = player.items[oldKey];
       player.items[oldKey] -= 1;
       if (player.items[oldKey] <= 0) delete player.items[oldKey];
       const collect = options.collectItem || inventory.collectCampaignItem;
       const result = collect?.(player, rewardKey);
-      if (result === false || result?.ok === false) return { ok: false, reason: 'ITEM_COLLECTION_FAILED' };
+      if (result === false || result?.ok === false) {
+        player.items[oldKey] = previousCount;
+        return { ok: false, reason: 'ITEM_COLLECTION_FAILED' };
+      }
     } else if (key === 'scroll_branching') {
       player.scrollBranchingTargets = { ...(player.scrollBranchingTargets || {}) };
       selected.forEach(itemKey => { player.scrollBranchingTargets[getScrollChoiceRarity(itemKey)] = itemKey; });
@@ -126,7 +129,8 @@
     } else if (key === 'scroll_ego') {
       player.scrollEgoFloor = floor;
     }
-    inventory.syncEquipmentSlots?.(player);
+    // Spend the scroll only after the reward/effect has succeeded.
+    consumeCampaignScroll(player, key);
     return { ok: true, type: 'SCROLL_APPLY', scrollKey: key, picks: selected, fromKeys, rewardKey };
   }
 
@@ -297,8 +301,9 @@
     player.items[voucher] -= 1;
     if (player.items[voucher] <= 0) delete player.items[voucher];
     inventory.syncEquipmentSlots?.(player);
-    const collected = inventory.collectCampaignItem?.(player, reward);
-    if (!collected?.ok) {
+    const collect = options.collectItem || inventory.collectCampaignItem;
+    const collected = collect(player, reward);
+    if (collected === false || collected?.ok === false) {
       player.items[voucher] = itemCount(player, voucher) + 1;
       return { ok: false, reason: collected?.reason || 'ITEM_COLLECTION_FAILED' };
     }

@@ -97,9 +97,13 @@
       player.critCharmChargeKills = Math.max(0, Number(player.critCharmChargeKills || 0)) + steps;
       if (player.critCharmChargeKills >= critCharmRequirement(player, options.difficulty, stats)) {
         player.critCharmChargeKills = 0;
-        player.critCharmBuffTime = Math.max(Number(player.critCharmBuffTime || 0), 4);
         if (Number.isFinite(Number(options.currentTick))) {
+          // Authority buffs expire on ticks; a seconds timer would remain active
+          // forever because that clock is only advanced by the local campaign.
+          player.critCharmBuffTime = 0;
           player.critCharmBuffUntilTick = Math.max(Number(player.critCharmBuffUntilTick || 0), Number(options.currentTick) + 4 * Number(options.tickRate || 20));
+        } else {
+          player.critCharmBuffTime = Math.max(Number(player.critCharmBuffTime || 0), 4);
         }
         intents.push({ kind: 'surge', itemKey: 'crit_charm', duration: 4 });
       }

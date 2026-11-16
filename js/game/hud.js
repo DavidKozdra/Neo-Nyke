@@ -1612,7 +1612,8 @@
   function activateIronHelm() {
     if (!Neo.player) return;
     const shield = Math.round(Math.max(1, Number(Neo.player.maxHp || 1)) * 0.5);
-    Neo.setOverhealBarrier(shield, shield, '#c8fbff');
+    const barrier = Math.max(Number(Neo.player.overhealBarrier || 0), shield);
+    Neo.setOverhealBarrier(barrier, Math.max(Number(Neo.player.overhealBarrierMax || 0), barrier), '#c8fbff');
     Neo.spawnHealPopup?.(Neo.player.x, Neo.player.y - 34, shield, { color: '#c8fbff', size: 16 });
     Neo.ringBurst(Neo.player.x, Neo.player.y, Neo.shieldRingRadius(shield), '#c8fbff', 0.75);
     Neo.playSfx?.('item_collect');

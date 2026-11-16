@@ -1,5 +1,6 @@
 const { applyCampaignKillCharge, chargeRequirement, applyCampaignRevive, applyCampaignInsuranceOnHit, resolveCampaignHemesScarfRetaliation, getCampaignHemesScarfPassiveBleedStacks, advanceCampaignHemesScarfDrain, resetGenericHealthRegen, advanceGenericHealthRegen, resolveCampaignKillAreaEffects, resolveCampaignSargesHammerDoubleKill, resolveCampaignMoggysCoatOpening, resolveCampaignRoomEntryItemEffects, applyCampaignRoomEntryReset } = require('../js/simulation/SharedEventItemSystem.js');
 const { getCampaignPotionCarryCap } = require('../js/simulation/SharedPotionSystem.js');
+const { deriveCampaignItemStats } = require('../js/simulation/SharedItemEffectSystem.js');
 
 describe('SharedEventItemSystem kill transactions', () => {
   test('advances every campaign charge item from one kill event', () => {
@@ -30,12 +31,32 @@ describe('SharedEventItemSystem kill transactions', () => {
       difficulty: 'easy', currentTick: 20, tickRate: 20, random: () => 1,
     });
     expect(player.hp).toBe(46);
-    expect(player.critCharmBuffTime).toBe(4);
+    expect(player.critCharmBuffTime).toBe(0);
     expect(player.critCharmBuffUntilTick).toBe(100);
     expect(result.intents).toEqual(expect.arrayContaining([
       expect.objectContaining({ kind: 'heal', amount: 6 }),
       expect.objectContaining({ kind: 'surge', itemKey: 'crit_charm' }),
     ]));
+  });
+
+  test('expires Crit Charm surge after four seconds on the authority clock', () => {
+    const player = { items: { crit_charm: 2 }, critCharmChargeKills: 4, critCharmBuffTime: 2 };
+    const baseline = deriveCampaignItemStats({ items: player.items }, { currentTick: 20 }).critChance;
+    applyCampaignKillCharge(player, { currentTick: 20, tickRate: 20, random: () => 1 });
+
+    expect(deriveCampaignItemStats(player, { currentTick: 99 }).critChance).toBeCloseTo(baseline + 0.08);
+    expect(deriveCampaignItemStats(player, { currentTick: 100 }).critChance).toBeCloseTo(baseline);
+  });
+
+  test('keeps Crit Charm surge on the seconds clock for the local campaign', () => {
+    const player = { items: { crit_charm: 1 }, critCharmChargeKills: 4 };
+    const baseline = deriveCampaignItemStats(player).critChance;
+    applyCampaignKillCharge(player, { random: () => 1 });
+
+    expect(player.critCharmBuffTime).toBe(4);
+    expect(deriveCampaignItemStats(player).critChance).toBeCloseTo(baseline + 0.04);
+    player.critCharmBuffTime = 0;
+    expect(deriveCampaignItemStats(player).critChance).toBeCloseTo(baseline);
   });
 
   test('regenerates Generic Health after five damage-free seconds and resets when hit', () => {

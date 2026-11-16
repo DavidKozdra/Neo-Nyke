@@ -1224,7 +1224,8 @@
   function getNetworkCampaignAttackSpeed(state, player) {
     const base = Math.max(0.2, Number(player?.attackSpeed || 1));
     const itemMultiplier = Math.max(0, Number(player?.itemStats?.attackSpeedMultiplier || 1));
-    return Math.max(0.2, base * itemMultiplier * getCampaignTurtlePowerUpMultiplier(player, state?.tick));
+    const robotArmMultiplier = player?.itemStats?.hasRobotArm && player.robotArmReady ? 8 : 1;
+    return Math.max(0.2, base * itemMultiplier * robotArmMultiplier * getCampaignTurtlePowerUpMultiplier(player, state?.tick));
   }
   function maybeGrantGodMode(state, player, emitEvent) {
     if (godModeActive(state, player)) return;
@@ -2210,7 +2211,7 @@
       return false;
     }
     if (action.action === 'ACTIVATE_EQUIPMENT' && result.kind === 'panic') {
-      player.statusUntilTick = {};
+      Object.keys(ensureCampaignStatuses(player)).forEach(key => clearCampaignStatus(player, key));
       livingEncounterEnemies(state, player.roomId).forEach(enemy => {
         const distance = Math.hypot(Number(enemy.x) - Number(player.x), Number(enemy.y) - Number(player.y));
         if (distance > 190 + (result.stacks - 1) * 28) return;
@@ -2259,9 +2260,14 @@
     return true;
   }
 
-  function updatePlayerEquipmentEffects(state, emitEvent) {
+  function updatePlayerEquipmentEffects(state, emitEvent, random) {
     Object.values(state.players || {}).forEach(player => {
       if (!player || player.downed) return;
+      if (!player.disconnected && Number(player.items?.churu_stick || 0) > 0
+        && Number(player.hp) > 0 && Number(player.hp) < Number(player.maxHp) * 0.15
+        && state.tick >= Number(player.equipmentCooldownUntilTick?.churu_stick || 0)) {
+        resolveInventoryCommand(state, player, { action: 'ACTIVATE_EQUIPMENT', itemKey: 'churu_stick' }, emitEvent, random);
+      }
       if (player.equippedWeapon === 'golden_fleece') {
         const fleece = resolveCampaignGoldenFleece({ maxHp: player.maxHp, healingMultiplier: player.itemStats?.healingMultiplier });
         const intervalTicks = Math.max(1, fleece.intervalSeconds * 20);
@@ -2350,6 +2356,23 @@
       inShop: currentRoom(state, player.roomId)?.type === 'shop',
       floorNumber: state.floorNumber,
       random: scrollRandom ? () => scrollRandom.next() : undefined,
+      collectItem: (_player, itemKey) => {
+        const loot = scrollRandom || random.stream('loot');
+        const acquisition = collectAuthorityCampaignPickup(state, player, itemKey, {
+          duplicateChance: player.itemStats?.itemDuplicateChance,
+          canDuplicate: itemKey !== 'artificer_charger',
+          random: () => loot.next(),
+          rollItem: (nextRandom, excludeKeys) => rollRunItem(state, nextRandom, { excludeKeys }),
+        }, emitEvent);
+        if (acquisition.jester?.ok) {
+          Object.entries(acquisition.jester.bonusItemCounts).forEach(([bonusKey, amount]) => {
+            emitEvent('ITEM_BONUS_ACQUIRED', { playerId: player.id, itemKey: bonusKey, amount, source: 'jesters_dice' });
+          });
+          emitEvent('JESTER_GATE_PENDING', { playerId: player.id, skipFloors: acquisition.jester.skipFloors });
+        }
+        if (acquisition.ok) maybeGrantGodMode(state, player, emitEvent);
+        return acquisition;
+      },
     });
     if (!result.ok) {
       emitEvent('GAME_COMMAND_REJECTED', { playerId: player.id, command: action.action, reason: result.reason });
@@ -2501,6 +2524,18 @@
         });
       }
       const randomService = combatRandomByState.get(state);
+      // Campaign spends an already-ready kill charge before this kill starts
+      // the next charging cycle. Authority buffs use only absolute tick timers.
+      for (const [itemKey, readyField, chargeField, buffField, duration] of [
+        ['keen_eye', 'keenEyeReady', 'keenEyeChargeKills', 'keenEyeBuffUntilTick', 7],
+        ['chrono_spring', 'chronoSpringReady', 'chronoSpringChargeKills', 'chronoSpringBuffUntilTick', 6],
+      ]) {
+        if (!player[readyField] || Number(player.items?.[itemKey] || 0) <= 0) continue;
+        player[readyField] = false;
+        player[chargeField] = 0;
+        player[buffField] = Math.max(Number(player[buffField] || 0), state.tick + duration * 20);
+        emitEvent('ITEM_KILL_EFFECT', { playerId, enemyId: enemy.id, kind: 'surge', itemKey, duration });
+      }
       const killEffects = applyCampaignKillCharge(player, {
         itemStats: player.itemStats,
         difficulty: state.matchRules?.difficultyKey || 'medium',
@@ -3772,10 +3807,11 @@
     const angle = Number(action.aimDirection);
     if (!Number.isFinite(angle)) return null;
     if (getPlayableEnemyPrimary(player.characterKey)) return queueEnemyNativePrimary(state, player, action, emitEvent);
+    const attackSpeed = getNetworkCampaignAttackSpeed(state, player);
     if (!player.equippedWeapon && player.equippedMoves?.melee === 'mooggy_swipe') {
       const base = MOVE_BASE_STATS.mooggy_swipe || {};
       const stats = applyForgeStats(player, 'move', 'mooggy_swipe', base);
-      const cooldownTicks = Math.max(1, Math.ceil(Number(stats.cooldown || 0.5) * 20 / getNetworkCampaignAttackSpeed(state, player)));
+      const cooldownTicks = Math.max(1, Math.ceil(Number(stats.cooldown || 0.5) * 20 / attackSpeed));
       return beginHeldCharge(state, player, 'mooggy_swipe', 'melee', angle, cooldownTicks, emitEvent, action);
     }
     const unarmedMeleeMove = !player.equippedWeapon ? player.equippedMoves?.melee : '';
@@ -3804,6 +3840,11 @@
     const projectileIds = [];
     let targetIds = [];
     let segments = [];
+
+    if (action.useRobotArmCharge && player.itemStats?.hasRobotArm && player.robotArmReady) {
+      player.robotArmReady = false;
+      player.robotArmChargeKills = 0;
+    }
 
     if (definition.mode === 'lazer_glasses') {
       const glasses = resolveCampaignLazerGlasses({
@@ -3970,7 +4011,7 @@
     const godMeleeTicks = godModeActive(state, player) ? 4 : Number(definition.cooldownTicks || ATTACK_COOLDOWN_TICKS);
     const attackReadyAtTick = state.tick + Math.max(1, Math.ceil(godMeleeTicks
       * Math.max(0.45, Number(player.cooldownMultiplier || 1))
-      / getNetworkCampaignAttackSpeed(state, player)));
+      / attackSpeed));
     if (usesWeaponCharges) spendWeaponCharge(player, player.equippedWeapon, attackReadyAtTick);
     else player.attackCooldownUntilTick = attackReadyAtTick;
     player.action = 'attack';
@@ -6545,7 +6586,18 @@
       if (actions.some(action => action?.action === 'ATTACK' || action?.action === 'ABILITY')) {
         if (player.statusUntilTick) delete player.statusUntilTick.cowards_way;
       }
-      const attack = actions.find(action => action?.action === 'ATTACK');
+      const requestedAttack = actions.find(action => action?.action === 'ATTACK');
+      // Robot Arm is an authority-owned automatic primary attack. Use the same
+      // nearest-enemy policy as campaign, including its hold-to-charge exception.
+      const robotArmTarget = player.itemStats?.hasRobotArm && !player.downed && !player.disconnected
+        && (player.equippedWeapon || player.equippedMoves?.melee !== 'mooggy_swipe')
+        ? contentApi.getCampaignNearestEnemyForAim(player, livingEncounterEnemies(state, player.roomId))
+        : null;
+      const attack = robotArmTarget ? {
+        ...requestedAttack, action: 'ATTACK', useRobotArmCharge: true,
+        aimDirection: Math.atan2(robotArmTarget.y - player.y, robotArmTarget.x - player.x),
+      } : requestedAttack;
+      if (robotArmTarget && player.statusUntilTick) delete player.statusUntilTick.cowards_way;
       if (attack) {
         const result = resolvePlayerAttack(state, player, attack, emitEvent, random);
         // Titan Hammer watches the same fresh primary-attack edge as campaign.
@@ -11252,7 +11304,7 @@
       updateEnemyPlayerNativePrimaries(state, inputs, fixedDelta, emitEvent);
       updateAutomaticPrincessShields(state, emitEvent, random);
       updatePlayerBeamChannels(state, inputs, fixedDelta, emitEvent);
-      updatePlayerEquipmentEffects(state, emitEvent);
+      updatePlayerEquipmentEffects(state, emitEvent, random);
       syncCampaignItemStats(state);
       updateFloorLavaEffects(state);
       updateAbilityEntities(state, emitEvent, random, inputs, fixedDelta);

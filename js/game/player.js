@@ -1152,8 +1152,9 @@ export function confirmWizardPawSelection() {
     Neo.renderInventoryPanel();
     Neo.updateHud();
     Neo.scheduleRunSave();
-    // Chain into the next owed paw/battery (if any) now that the modal is closed.
-    requestPanelItemSelection();
+    // The multiplayer mirror still includes this paw until the next snapshot.
+    // Local play can immediately present the next owed selection.
+    if (!Neo.multiplayerGameView?.active) requestPanelItemSelection();
   }
 
   // Scrolls are their own system (Neo.SCROLL_DEFS); this set mirrors its keys so
@@ -1524,7 +1525,7 @@ export function confirmWizardPawSelection() {
           fromKeys: state.fromKeys,
           floorNumber: Neo.floor,
           random,
-          collectItem: (_player, itemKey) => { Neo.collectItem(itemKey); return { ok: true }; },
+          collectItem: (_player, itemKey) => Neo.collectItem(itemKey),
         },
       );
       if (!result?.ok) return;
@@ -1584,25 +1585,10 @@ export function confirmWizardPawSelection() {
     return (Neo.VOUCHER_TYPES || []).filter(voucher => getVoucherCount(voucher.key) > 0);
   }
 
-  // Vouchers cannot redeem into another voucher. Scrolls live outside ITEM_KEYS,
-  // but remain excluded defensively because they require their own targeting UI.
-  function getVoucherExcludedKeys() {
-    return new Set([
-      Neo.LEGACY_VOUCHER_KEY || 'voucher',
-      ...(Neo.VOUCHER_KEYS || []),
-      ...(Neo.SCROLL_OF_CONTROL_KEYS || []),
-    ]);
-  }
-
   function getVoucherRarityPool(rarity) {
     const targetRarity = String(rarity || '').toLowerCase();
-    const excluded = getVoucherExcludedKeys();
-    return (Neo.ITEM_KEYS || []).filter(key => {
-      if (excluded.has(key)) return false;
-      const item = Neo.ITEM_DEFS?.[key];
-      if (!item) return false;
-      return String(item.rarity || item.category || 'knight').toLowerCase() === targetRarity;
-    });
+    const voucher = (Neo.VOUCHER_TYPES || []).find(candidate => candidate.rarity === targetRarity);
+    return voucher ? globalThis.NeoNyke.simulation.getVoucherItemPool(voucher.key) : [];
   }
 
   function ensureVoucherRefs() {
@@ -1774,7 +1760,10 @@ export function confirmWizardPawSelection() {
       cancelVoucherRedeem();
       return true;
     }
-    const result = globalThis.NeoNyke?.simulation?.redeemCampaignVoucher?.(Neo.player, voucher.key, itemKey, { inShop: Neo.isShopRoomActive?.() ?? (Neo.currentRoom?.type === 'shop') });
+    const result = globalThis.NeoNyke?.simulation?.redeemCampaignVoucher?.(Neo.player, voucher.key, itemKey, {
+      inShop: Neo.isShopRoomActive?.() ?? (Neo.currentRoom?.type === 'shop'),
+      collectItem: (_player, rewardKey) => Neo.collectItem(rewardKey),
+    });
     if (!result?.ok) return false;
     const grantedName = Neo.itemRegistry?.get?.(itemKey)?.name || Neo.ITEM_DEFS?.[itemKey]?.name || itemKey;
     Neo.spawnParticle?.({ x: Neo.player.x, y: Neo.player.y - 24, life: 0.9, text: `VOUCHER: ${grantedName}`, c: voucher.color });

@@ -556,7 +556,7 @@ const KOZ_PWA_CONFIG = {
     },
     {
       "url": "/js/game/combat.js",
-      "revision": "e71223fda1e63da694a27d8daf085e62a2a69acd4f24f69228b7cd054d97d5e8"
+      "revision": "a124ea4e6b0f613a954d07fa43cd08bb5c139778f214aed33ca3e6b7d5a5c537"
     },
     {
       "url": "/js/game/enemies.js",
@@ -564,11 +564,11 @@ const KOZ_PWA_CONFIG = {
     },
     {
       "url": "/js/game/hud.js",
-      "revision": "5b003542dc7d1c628657e5856c92810c9c018a63fe40167db53642d8674a85d4"
+      "revision": "a9d3d1c072c07c7e9a80b9b054b3089bd65eab9176244add19ea6adce0ce1e65"
     },
     {
       "url": "/js/game/player.js",
-      "revision": "61c274ed18322057848a2a6bb08fefb0ed74e390d1433a7f11ed48d5263413f6"
+      "revision": "d884aa831ee9cac6d2d00e4f2c54a5ef297220d643565f5f4843e8bc58814c62"
     },
     {
       "url": "/js/game/projectile-types.js",
@@ -588,7 +588,7 @@ const KOZ_PWA_CONFIG = {
     },
     {
       "url": "/js/game/world.js",
-      "revision": "e822c8800e4d3e1ca6d6f24c47c8d9f0008d3ff8783584bdd26e9d4f29f4965c"
+      "revision": "b03f425ad82580a85b6d872b706120457a1ef83f247c1dc42cbb49c8369a36a1"
     },
     {
       "url": "/js/gamepadControls.js",
@@ -672,7 +672,7 @@ const KOZ_PWA_CONFIG = {
     },
     {
       "url": "/js/simulation/NetworkCombatSystem.js",
-      "revision": "b622cebde37209289eff174fde2ba43f17138017bcd09744a130a285567d4ca5"
+      "revision": "c5d1daa7d107b80f881e880852b65e05fdc2b0c9bd6d586483fc1526da0b27d6"
     },
     {
       "url": "/js/simulation/RandomService.js",
@@ -680,7 +680,7 @@ const KOZ_PWA_CONFIG = {
     },
     {
       "url": "/js/simulation/SharedAcquisitionSystem.js",
-      "revision": "d04d4b72972493bdaa65331e0ae37b835b189b86d159b5e3c6a3672047470f4e"
+      "revision": "5ae8419698a6a9e98736a58366f8c7a3a144db658d1f3988d042cbe4543a4d20"
     },
     {
       "url": "/js/simulation/SharedAllySystem.js",
@@ -760,7 +760,7 @@ const KOZ_PWA_CONFIG = {
     },
     {
       "url": "/js/simulation/SharedEventItemSystem.js",
-      "revision": "410392deea3fe8e4839226d1fb801c345c45ef19040593ae42166cf50aefcecd"
+      "revision": "c505f56c0947f749f82235a9b76c58c63325c161b80141c77a531da5111bfd41"
     },
     {
       "url": "/js/simulation/SharedForgeSystem.js",
@@ -1202,13 +1202,13 @@ const KOZ_PWA_CONFIG = {
   "warmOptionalOnInstall": false,
   "manifestSummary": {
     "entries": 297,
-    "bytes": 56887190,
+    "bytes": 56891065,
     "criticalEntries": 237,
-    "criticalBytes": 13921205,
+    "criticalBytes": 13925080,
     "optionalEntries": 60,
     "optionalBytes": 42965985
   },
-  "version": "e7bf0a73111db987"
+  "version": "0a72bebe567043e8"
 };
 
 importScripts("/js/vendor/koz-pwa-service-worker-runtime.js");

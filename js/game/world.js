@@ -731,7 +731,8 @@
     if (finalAmount > 0) playPlayerHurtSfx(finalAmount, Neo.player.maxHp, 1);
     // Heme's Scarf retaliates: when hit, a chance per scarf stack to bleed the
     // attacker. Bleeds the enemy, never the player.
-    const scarfAttacker = Neo.findKillerEnemyEntity?.(options.sourceKey || source, Neo.lastDamageSource);
+    const scarfAttacker = options.attacker
+      || Neo.findKillerEnemyEntity?.(options.sourceKey || source, Neo.lastDamageSource);
     const scarfRetaliation = globalThis.NeoNyke.simulation.resolveCampaignHemesScarfRetaliation(
       Neo.player,
       scarfAttacker,
@@ -791,6 +792,7 @@
         }
       }
     }
+    return finalAmount;
   }
 
   function tickPlayerStatus(key, dt, config) {
@@ -810,9 +812,10 @@
         // Attribute the kill to whoever inflicted the status (e.g. "Mooggy"),
         // falling back to the status name when the source is unknown.
         const inflictorKey = String(state.sourceKey || '').trim();
+        let dealt;
         if (inflictorKey) {
           const inflictorLabel = state.sourceLabel || Neo.getDamageSourceLabel(inflictorKey);
-          damagePlayer(damage, 0, 0, inflictorKey, {
+          dealt = damagePlayer(damage, 0, 0, inflictorKey, {
             ignoreInv: true,
             noInvFrames: true,
             // Keep the killer key (for death quotes / killer icon) but label the
@@ -822,9 +825,9 @@
             killerSpriteKey: state.sourceSpriteKey || '',
           });
         } else {
-          damagePlayer(damage, 0, 0, statusKey, { ignoreInv: true, noInvFrames: true });
+          dealt = damagePlayer(damage, 0, 0, statusKey, { ignoreInv: true, noInvFrames: true });
         }
-        return damage;
+        return Number(dealt || 0);
       },
       onTick: (statusKey, state, dealt) => {
         if (typeof config?.onTick === 'function') config.onTick(dealt, state);
@@ -908,7 +911,7 @@
       // make a single drain stack fully top a boss off).
       onTick: (damage, state) => {
         const owner = state.owner;
-        if (!owner || owner.dead) return;
+        if (!owner || owner.dead || !(damage > 0)) return;
         const maxHp = Number(owner.max || owner.maxHp || owner.hp || 0);
         if (maxHp <= 0 || owner.hp >= maxHp) return;
         const heal = Math.max(1, Math.min(Math.round(damage), Math.round(maxHp * 0.02)));

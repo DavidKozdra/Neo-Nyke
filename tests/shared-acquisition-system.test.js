@@ -95,6 +95,20 @@ describe('shared campaign acquisition transactions', () => {
     expect(target.items[result.rewardKey]).toBe(1);
   });
 
+  test('a rejected reroll preserves the scroll, source relic, queue, and use serial', () => {
+    const target = player({
+      items: { scroll_reroll: 2, neo_knife: 1 },
+      scrollPendingQueue: ['scroll_reroll', 'scroll_ego', 'scroll_reroll'],
+      scrollUseSerial: 4,
+    });
+    const before = JSON.parse(JSON.stringify(target));
+    expect(applyCampaignScrollSelection(target, 'scroll_reroll', ['neo_knife'], {
+      random: () => 0,
+      collectItem: (recipient, itemKey) => collectCampaignPickup({}, recipient, itemKey, { noItems: true }),
+    })).toEqual({ ok: false, reason: 'ITEM_COLLECTION_FAILED' });
+    expect(target).toEqual(before);
+  });
+
   test('discard consumes one scroll without applying its effect and rejects exhausted or non-scroll items', () => {
     const target = player({ items: { scroll_ego: 1, neo_knife: 1 }, scrollPendingQueue: ['scroll_ego'] });
     expect(applyAcquisitionCommand(target, 'SCROLL_DISCARD', { scrollKey: 'scroll_ego' }))
