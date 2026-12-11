@@ -1628,7 +1628,7 @@ describe('authored boss behaviors on the authority', () => {
 });
 
 describe('player hits shove and stun enemies (game feel)', () => {
-  test('a beam tick knocks the enemy back along the beam and heavy hits stun', () => {
+  test('a beam tick knocks the enemy back along the beam', () => {
     const { state, events, simulation } = behaviorHarness();
     const player = state.players.p1;
     player.level = 11;
@@ -1648,19 +1648,18 @@ describe('player hits shove and stun enemies (game feel)', () => {
     }));
   });
 
-  test('a smash detonation shoves enemies outward and stuns them', () => {
+  test('a smash displaces durable targets without granting a light-hit stun', () => {
     const { state, simulation } = behaviorHarness();
     const player = state.players.p1;
     // crimson_smash is thorn_knight's default smash (radius AoE around the hero).
-    // A golem is heavy enough to survive the blast and read the shove/stun.
+    // This hit is far below half of the golem's HP and 6600 knockback.
     const enemy = injectEnemy(state, 'golem', player.x + 40, player.y, { attackCd: 9, health: 5000, maxHealth: 5000 });
     const startX = enemy.x;
 
     simulation.updateGame({ p1: { actions: [{ action: 'ABILITY', abilityId: 'crimson_smash', aimDirection: 0 }] } }, 0.05);
-    // The heavy blast stuns the enemy this tick; while stunned it can't re-steer,
-    // so the outward impulse carries it over the next few movement ticks.
-    expect(enemy.stunnedUntilTick).toBeGreaterThan(state.tick);
-    tick(simulation, 3);
+    expect(Number(enemy.stunnedUntilTick || 0)).toBeLessThanOrEqual(state.tick);
+    expect(enemy.vx).toBeGreaterThan(0);
+    tick(simulation, 1);
     expect(enemy.x).toBeGreaterThan(startX); // shoved away from the blast center
   });
 });

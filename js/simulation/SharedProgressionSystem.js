@@ -14,6 +14,20 @@
   const EXPERIENCE_TIME_STEP_SECONDS = 300;
   const EXPERIENCE_TIME_STEP_BONUS = 0.05;
 
+  function grantCampaignFloorCharacterBonus(player, floorsEntered) {
+    if ((player?.characterKey || player?.character) !== 'turtle_boy'
+      || Number(floorsEntered) <= 1 || Number(floorsEntered) % 3 !== 0) return false;
+    player.turtleLaserSteps = Number(player.turtleLaserSteps || 0) + 1;
+    return true;
+  }
+
+  function getCampaignEnemyProgressionLevel(enemy, options = {}) {
+    if (enemy?.bossRushBoss) return Math.max(1, Math.floor(Number(enemy.level) || 1));
+    return Math.max(1, Number(enemy?.level || 0), Number(enemy?.rivalData?.level || 0),
+      Number(options.playerLevel || 0), Number(options.progressionDepth || 0),
+      Number(options.floorsEntered || 0), Number(options.floor || 0));
+  }
+
   function resolveCampaignExperienceGain(baseAmount, options = {}) {
     const difficulty = options.difficulty || {};
     const statMultiplier = Number(difficulty.statMultiplier || 1);
@@ -98,6 +112,15 @@
     }, 0);
   }
 
+  function resolveCampaignMoveChargeCapacity(options = {}) {
+    // Extra Battery stores an absolute base capacity. Milestone and story
+    // rewards are additive, including when the move has never been cast.
+    const base = Math.max(1, Number(options.baseCharges || 1), Number(options.overrideCharges || 0));
+    const milestoneBonus = getMilestoneChargeBonus(options.slot, options.moveKey, options.characterKey, options.level);
+    const storyBonus = options.slot === 'dash' && options.storyBaneInsignia ? 1 : 0;
+    return base + milestoneBonus + storyBonus;
+  }
+
   function getLevelMoveSpeedBonus(characterKey, level) {
     return LEVEL_MILESTONE_LEVELS.reduce((bonus, milestoneLevel) => (
       Number(level || 1) < milestoneLevel
@@ -131,6 +154,8 @@
   }
 
   return {
+    grantCampaignFloorCharacterBonus,
+    getCampaignEnemyProgressionLevel,
     KNOCKBACK_BONUS_PER_LEVEL,
     DEFAULT_LEVEL_MILESTONES,
     CHARACTER_LEVEL_MILESTONES,
@@ -138,6 +163,7 @@
     getArtificerLevelGains,
     getLevelMilestone,
     getMilestoneChargeBonus,
+    resolveCampaignMoveChargeCapacity,
     getLevelMoveSpeedBonus,
     getEntityLevelKnockbackMultiplier,
     resolveCampaignExperienceGain,

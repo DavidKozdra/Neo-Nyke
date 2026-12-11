@@ -2107,18 +2107,10 @@
   }
 
   function getEnemyProgressionLevel(enemy) {
-    if (enemy?.bossRushBoss) {
-      return Math.max(1, Math.floor(Number(enemy.level) || 1));
-    }
-    return Math.max(
-      1,
-      Number(enemy?.level) || 0,
-      Number(enemy?.rivalData?.level) || 0,
-      Number(Neo.player?.level) || 0,
-      Number(Neo.getProgressionDepth?.()) || 0,
-      Number(Neo.floorsEntered) || 0,
-      Number(Neo.floor) || 0,
-    );
+    return globalThis.NeoNyke.simulation.getCampaignEnemyProgressionLevel(enemy, {
+      playerLevel: Neo.player?.level, progressionDepth: Neo.getProgressionDepth?.(),
+      floorsEntered: Neo.floorsEntered, floor: Neo.floor,
+    });
   }
 
   function getEnemyEvadeDifficultyLevel() {

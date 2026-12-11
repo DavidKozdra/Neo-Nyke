@@ -144,3 +144,34 @@ describe('floor progression, run end, and revive', () => {
     expect(runEnd?.data.reason).toBe('party-wiped');
   });
 });
+
+describe('Turtle floor-entry beam growth', () => {
+  test('normal descents, multi-floor warps and loops follow actual campaign generation', () => {
+    const fs = require('node:fs');
+    const vm = require('node:vm');
+    const shared = require('../js/simulation/SharedProgressionSystem');
+    const source = fs.readFileSync(require.resolve('../js/game/rooms.js'), 'utf8');
+    const start = source.indexOf('  function generateFloor()');
+    const prefix = source.slice(start, source.indexOf('    // Survival uses', start)) + '\n}';
+    const { state } = progressionHarness({ floorNumber: 1 });
+    const player = state.players.p1;
+    player.characterKey = 'turtle_boy';
+    state.players.p2 = { ...structuredClone(player), id: 'p2', characterKey: 'princess' };
+    const Neo = { player: { character: 'turtle_boy' }, floorsEntered: 1, floor: 1 };
+    const context = vm.createContext({ Neo, window: {}, NeoNyke: { simulation: shared } });
+    vm.runInContext(prefix, context);
+    const events = [];
+    const emit = (eventType, data) => events.push({ eventType, data });
+    for (const targetFloor of [2, 5, 6, 10, 1, 3, 4, 8]) {
+      advanceToNextFloor(state, emit, 1, { targetFloor, runLoopIndex: targetFloor === 1 ? 1 : state.runLoopIndex });
+      Neo.floor = targetFloor;
+      vm.runInContext('generateFloor()', context);
+      expect(state.floorsEntered).toBe(Neo.floorsEntered);
+      expect(player.turtleLaserSteps || 0).toBe(Neo.player.turtleLaserSteps || 0);
+      expect(state.players.p2.turtleLaserSteps).toBeUndefined();
+    }
+    expect(player.turtleLaserSteps).toBe(3);
+    expect(events.filter(e => e.eventType === 'PLAYER_FLOOR_BONUS')).toHaveLength(3);
+    expect(new GameState(JSON.parse(state.serialize())).players.p1.turtleLaserSteps).toBe(3);
+  });
+});

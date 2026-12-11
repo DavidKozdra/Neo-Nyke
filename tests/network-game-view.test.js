@@ -22,7 +22,7 @@ describe('network multiplayer game view', () => {
   });
 
   test('uses a floor-renderer compatibility identity so stale movement clients cannot join', () => {
-    expect(LOCAL_BUILD_VERSION).toBe('1.0.0-campaign-parity-v42');
+    expect(LOCAL_BUILD_VERSION).toBe('1.0.0-campaign-parity-v47');
     expect(LOCAL_CONTENT_HASH).toBe('shared-neo-campaign-parity-v30');
   });
 
@@ -905,7 +905,7 @@ describe('network multiplayer game view', () => {
     expect(updatePointerAimWorld).toHaveBeenCalledWith(expect.objectContaining({
       canvasX: 900,
       canvasY: 40,
-      player: view.localPredictedPlayer,
+      player: expect.objectContaining({ x: 450, y: 350 }),
     }));
   });
 
@@ -2149,6 +2149,15 @@ describe('network multiplayer game view', () => {
     expect(view.pendingCombatPredictions).toHaveLength(1);
   });
 
+  test('does not spend a spare laser pip while its previous beam is still active', () => {
+    const view = new NetworkGameView({ session: { snapshot: () => ({ playerId: 'p1', status: 'running' }) }, neo: {} });
+    view.localPredictedPlayer = { id: 'p1', equippedMoves: { laser: 'blood_beam' },
+      moveStackOverrides: { blood_beam: 2 }, beamChannel: { moveKey: 'blood_beam' } };
+    expect(view._localAbilityReady('blood_beam')).toBe(false);
+    view.localPredictedPlayer.beamChannel = null;
+    expect(view._localAbilityReady('blood_beam')).toBe(true);
+  });
+
   test('does not replay a confirmed primary attack during its authoritative cooldown', () => {
     const sent = [];
     const session = {
@@ -2182,6 +2191,13 @@ describe('network multiplayer game view', () => {
     expect(sent).toHaveLength(1);
     expect(view.pendingCombatPredictions).toHaveLength(0);
     expect(view.combatEffects.map(effect => effect.eventId)).toEqual(['accepted-attack']);
+
+    // A newer snapshot clears the event reservation, but its cooldown still
+    // prohibits a speculative swing until the weapon is actually ready.
+    const coolingPlayer = { ...player, attackCooldownUntilTick: 108 };
+    view.currentSample = { tick: 102, receivedAt: performance.now(), state: { tick: 102, players: { p1: coolingPlayer } } };
+    view._attack();
+    expect(sent).toHaveLength(1);
 
     const readyPlayer = { ...player, attackCooldownUntilTick: 108 };
     view.currentSample = { tick: 108, receivedAt: performance.now(), state: { tick: 108, players: { p1: readyPlayer } } };
@@ -2500,5 +2516,83 @@ describe('network multiplayer game view', () => {
       view.localBeamReleaseRequested = true;
       expect(view._renderedPlayers(now).p1.beamChannel).toBeFalsy();
     });
+  });
+});
+
+describe('authority healing and health-cost feedback', () => {
+  test('status ticks use campaign feedback without ordinary impact trauma and enemy drain healing is visible', () => {
+    const neo = { spawnDamagePopup: jest.fn(), spawnHealPopup: jest.fn(), spawnParticle: jest.fn(),
+      spawnBleedSpray: jest.fn(), ringBurst: jest.fn(), addTrauma: jest.fn(), addHitstop: jest.fn(),
+      STATUS_STYLES: { bleed: { color: '#123456', textColor: '#654321' }, dark_drain: { textColor: '#c98dff' } } };
+    const view = new NetworkGameView({ session: { playerId: 'p1' }, neo });
+    view.currentSample = { state: { enemies: { e1: { id: 'e1', x: 80, y: 30, radius: 12, maxHealth: 10, roomId: 'r1' } },
+      players: { p1: { id: 'p1', x: 20, y: 30, hp: 50, roomId: 'r1' } } } };
+    view.camera = { roomId: 'r1' };
+    view._consumeGameplayEvents([
+      { eventId: 'dot', eventType: 'ENEMY_HIT', data: { enemyId: 'e1', playerId: 'p1', statusTick: true,
+        damage: 50, attackKind: 'bleed', stacks: 3, crit: true } },
+      { eventId: 'heal', eventType: 'ENEMY_HEALED', data: { enemyId: 'e1', amount: 4, source: 'dark_drain' } },
+      { eventId: 'tiny', eventType: 'PLAYER_HEALED', data: { playerId: 'p1', healedAmount: 0.1, source: 'dark_drain' } },
+    ]);
+    expect(neo.spawnDamagePopup).toHaveBeenCalledWith(80, 20, 50, { color: '#654321', size: 18, crit: true });
+    expect(neo.spawnBleedSpray).toHaveBeenCalledWith(expect.objectContaining({ id: 'e1', r: 12 }), 3, 0.7);
+    expect(neo.spawnHealPopup).toHaveBeenCalledTimes(1);
+    expect(neo.spawnHealPopup).toHaveBeenCalledWith(80, 8, 4, { color: '#c98dff', size: 11 });
+    expect(neo.addTrauma).not.toHaveBeenCalled();
+    expect(neo.addHitstop).not.toHaveBeenCalled();
+    expect(neo.ringBurst).not.toHaveBeenCalled();
+  });
+
+  test('consumes a dense retained event history once across repeated browser snapshots', () => {
+    const neo = { spawnHealPopup: jest.fn() };
+    const view = new NetworkGameView({ session: { playerId: 'p1' }, neo });
+    view.currentSample = { state: { players: { p1: { id: 'p1', roomId: 'r1', x: 20, y: 30, hp: 50 } } } };
+    view.camera = { roomId: 'r1', x: 0, y: 0 };
+    const events = Array.from({ length: 1024 }, (_unused, index) => ({ eventId: `event-${index}`, eventType: 'PLAYER_HEALED',
+      data: { playerId: 'p1', roomId: 'r1', healedAmount: 1, source: 'healing_zone' } }));
+    view._consumeGameplayEvents(events);
+    view._consumeGameplayEvents(events);
+    expect(neo.spawnHealPopup).toHaveBeenCalledTimes(1024);
+    for (let index = 1024; index < 4096; index++) view._consumeGameplayEvents([{ ...events[0], eventId: `event-${index}` }]);
+    expect(view.seenGameplayEvents.size).toBe(2048);
+    expect(neo.spawnHealPopup).toHaveBeenCalledTimes(4096);
+  });
+
+  test('holds floor-bonus feedback for the destination snapshot and presents it once', () => {
+    const neo = { spawnParticle: jest.fn(), ringBurst: jest.fn(), playSfx: jest.fn() };
+    const view = new NetworkGameView({ session: { playerId: 'p1' }, neo });
+    const player = { id: 'p1', roomId: 'old-room', x: 20, y: 30, hp: 50 };
+    view._onSnapshot({ playerId: 'p1', gameState: { tick: 10, floorNumber: 2, players: { p1: player } } });
+    const event = { eventId: 'floor-bonus', eventType: 'PLAYER_FLOOR_BONUS',
+      data: { tick: 11, playerId: 'p1', roomId: 'new-room', kind: 'turtle_laser', steps: 1 } };
+    view._consumeGameplayEvents([event]);
+    view._consumeGameplayEvents([event]);
+    expect(neo.spawnParticle).not.toHaveBeenCalled();
+    view._onSnapshot({ playerId: 'p1', gameState: { tick: 11, floorNumber: 3,
+      players: { p1: { ...player, roomId: 'new-room', x: 450, y: 350 } } } });
+    view._consumeGameplayEvents([event]);
+    expect(neo.spawnParticle).toHaveBeenCalledTimes(1);
+    expect(neo.spawnParticle).toHaveBeenCalledWith(expect.objectContaining({ text: 'LASER +', x: 450, y: 322 }));
+    expect(view.pendingFloorBonusEvents.size).toBe(0);
+  });
+
+  test('shows healing, full-health drain and health costs once without local HP mutation', () => {
+    const neo = { spawnHealPopup: jest.fn(), spawnDamagePopup: jest.fn(), spawnParticle: jest.fn(), playSfx: jest.fn() };
+    const view = new NetworkGameView({ session: { playerId: 'p1' }, neo });
+    view.currentSample = { state: { players: { p1: { id: 'p1', roomId: 'r1', x: 20, y: 30, hp: 50 } },
+      enemies: { e1: { id: 'e1', roomId: 'r1', x: 80, y: 30, radius: 12 } } } };
+    view.camera = { roomId: 'r1', x: 0, y: 0 };
+    const events = [
+      { eventId: 'heal', eventType: 'PLAYER_HEALED', data: { playerId: 'p1', roomId: 'r1', healedAmount: 1.5, source: 'tooth_of_thorn' } },
+      { eventId: 'drain', eventType: 'ITEM_DAMAGE_EFFECT', data: { playerId: 'p1', enemyId: 'e1', roomId: 'r1', kind: 'drain' } },
+      { eventId: 'cost', eventType: 'PLAYER_HEALTH_SPENT', data: { playerId: 'p1', roomId: 'r1', amount: 2 } },
+    ];
+    view._consumeGameplayEvents(events);
+    view._consumeGameplayEvents(events);
+    expect(neo.spawnHealPopup).toHaveBeenCalledTimes(1);
+    expect(neo.spawnHealPopup).toHaveBeenCalledWith(20, 8, 1.5, expect.any(Object));
+    expect(neo.spawnDamagePopup).toHaveBeenCalledTimes(1);
+    expect(neo.spawnParticle).toHaveBeenCalledWith(expect.objectContaining({ text: 'DRAIN', x: 80 }));
+    expect(view.currentSample.state.players.p1.hp).toBe(50);
   });
 });

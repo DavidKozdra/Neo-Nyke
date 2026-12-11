@@ -15,7 +15,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      - name: Multiplayer transport and sustained combat gates
+      - name: Multiplayer transport, weapon and beam combat gates
         run: npm run multiplayer:verify
       # Proves the shippable output actually contains every precached URL. The
       # critical install is atomic, so a file the copy step misses would leave

@@ -36,11 +36,19 @@
     };
   }
 
+  function getCampaignProjectileDamage(damage, kind, itemStats = {}, enemy = false) {
+    const base = Number(damage || 0);
+    return !enemy && kind === 'rock' && Number(itemStats.rockDamageMultiplier || 0) > 1
+      ? base * Number(itemStats.rockDamageMultiplier) : base;
+  }
+
   function configureCampaignProjectile(projectile, options = {}) {
     if (!projectile || typeof projectile !== 'object') return projectile;
     const enemy = options.enemy === true;
     const difficultySpeed = Math.max(0.1, Number(options.difficultySpeedMultiplier || 1));
     const modifiers = enemy ? getCampaignProjectileItemModifiers() : getCampaignProjectileItemModifiers(options.itemStats, options.random);
+    if (projectile.damage != null) projectile.damage = getCampaignProjectileDamage(projectile.damage,
+      projectile.kind || projectile.type, options.itemStats, enemy);
     const speedMultiplier = difficultySpeed * modifiers.speedMultiplier;
     projectile.vx = Number(projectile.vx || 0) * speedMultiplier;
     projectile.vy = Number(projectile.vy || 0) * speedMultiplier;
@@ -489,6 +497,7 @@
     rollCampaignProjectileBounces,
     getCampaignProjectileItemModifiers,
     configureCampaignProjectile,
+    getCampaignProjectileDamage,
     steerCampaignHomingProjectile,
     advanceCampaignProjectile,
     bounceCampaignProjectile,

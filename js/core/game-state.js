@@ -1123,7 +1123,7 @@ export function resumeGame() {
       overhealBarrier: 0,
       overhealBarrierMax: 0,
       overhealBarrierColor: '',
-      gellehHealPulseFrame: 0,
+      gellehHealPulseFrame: -9999,
       fleeceTick: 0,
       weaponBeamTime: 0,
       weaponBeamTick: 0,
@@ -1992,11 +1992,9 @@ export function resumeGame() {
   }
 
   function getLaserCastDuration(moveKey = Neo.getEquippedMove('laser')) {
-    if (moveKey === 'god_sweep') return 1.45;
-    if (moveKey === 'love_beam') return Math.max(0.1, Neo.MOVE_BASE_STATS.love_beam.duration + Neo.getAnvilMoveBonus('love_beam', 'duration'));
-    if (moveKey === 'turtle_wave') return Math.max(0.1, Neo.MOVE_BASE_STATS.turtle_wave.duration + Neo.getAnvilMoveBonus('turtle_wave', 'duration'));
-    if (moveKey === 'holy_eye_beams') return Math.max(0.1, Neo.MOVE_BASE_STATS.holy_eye_beams.duration + Neo.getAnvilMoveBonus('holy_eye_beams', 'duration'));
-    return Neo.godTimer > 0 ? 0.72 : Neo.ATTACKS.laser.duration;
+    return globalThis.NeoNyke.content.getCampaignBeamDuration(moveKey, {
+      godMode: Neo.godTimer > 0, durationBonus: Neo.getAnvilMoveBonus(moveKey, 'duration'),
+    });
   }
 
   function getMoveCooldownBase(moveKey) {
@@ -2009,9 +2007,9 @@ export function resumeGame() {
     const native = Neo.getEnemyNativeActionInfo?.(moveKey);
     if (native) return native.cooldown;
     const anvilBase = getMoveCooldownBase(moveKey);
-    if (anvilBase !== null) return anvilBase / attackSpeed;
-    if (moveKey === 'slash') return 0.4 / attackSpeed;
-    return (Neo.godTimer > 0 ? 0.2 : Neo.ATTACKS.melee.baseCooldown) / attackSpeed;
+    const baseCooldown = anvilBase ?? (moveKey === 'slash' ? 0.4
+      : Neo.godTimer > 0 ? 0.2 : Neo.ATTACKS.melee.baseCooldown);
+    return globalThis.NeoNyke.content.resolveCampaignPrimaryCooldown({ baseCooldown, attackSpeed });
   }
 
   function getLaserCooldownDuration(moveKey = Neo.getEquippedMove('laser'), attackSpeed = Neo.getAttackSpeedValue()) {
@@ -2021,7 +2019,9 @@ export function resumeGame() {
     if (signature) return signature.cooldown;
     const anvilBase = getMoveCooldownBase(moveKey);
     const characterMult = Number(Neo.getCharacterDef?.().laserCooldownMultiplier || 1);
-    if (anvilBase !== null) return (anvilBase / attackSpeed) * characterMult;
+    if (anvilBase !== null) return globalThis.NeoNyke.content.resolveCampaignMoveCooldown({
+      baseCooldown: anvilBase, attackSpeed, slot: 'laser', laserCooldownMultiplier: characterMult,
+    });
     if (moveKey === 'turtle_wave') return (3 / attackSpeed) * characterMult;
     if (moveKey === 'blade_justice') return (3.8 / attackSpeed) * characterMult;
     if (moveKey === 'lightning_columns') return (5.1 / attackSpeed) * characterMult;
@@ -2039,16 +2039,11 @@ export function resumeGame() {
     const signature = Neo.getEnemySignatureAttackInfo?.(moveKey);
     if (signature) return signature.cooldown;
     const anvilBase = getMoveCooldownBase(moveKey);
-    let duration;
-    if (anvilBase !== null) duration = anvilBase / attackSpeed;
-    else if (moveKey === 'warp') duration = 2.8 / attackSpeed;
-    else if (moveKey === 'nimrod_stomp') duration = 4.2 / attackSpeed;
-    else if (moveKey === 'zip_lightning') duration = 2.0 / attackSpeed;
-    else if (moveKey === 'cowards_way') duration = 6 / attackSpeed;
-    else if (moveKey === 'mooggy_zoomies') duration = 20 / attackSpeed;
-    else duration = 3.2 / attackSpeed;
+    const fallback = { warp: 2.8, nimrod_stomp: 4.2, zip_lightning: 2, cowards_way: 6, mooggy_zoomies: 20 };
     const hasBaneInsignia = !!Neo.player?.storyBaneInsignia || !!Neo.storyState?.rewards?.baneInsignia;
-    return duration * (hasBaneInsignia ? 0.85 : 1);
+    return globalThis.NeoNyke.content.resolveCampaignMoveCooldown({
+      baseCooldown: anvilBase ?? fallback[moveKey] ?? 3.2, attackSpeed, slot: 'dash', storyBaneInsignia: hasBaneInsignia,
+    });
   }
 
   function getSmashCooldownDuration(attackSpeed = Neo.getAttackSpeedValue()) {
@@ -2058,8 +2053,9 @@ export function resumeGame() {
     const signature = Neo.getEnemySignatureAttackInfo?.(smashKey);
     if (signature) return signature.cooldown;
     const anvilBase = getMoveCooldownBase(smashKey);
-    if (anvilBase !== null) return anvilBase / attackSpeed;
-    return (Neo.godTimer > 0 ? 2 : Neo.ATTACKS.smash.baseCooldown) / attackSpeed;
+    return globalThis.NeoNyke.content.resolveCampaignMoveCooldown({
+      baseCooldown: anvilBase ?? (Neo.godTimer > 0 ? 2 : Neo.ATTACKS.smash.baseCooldown), attackSpeed, slot: 'smash',
+    });
   }
 
   function getMoveMaxStacks(moveKey, characterKey = Neo.player?.character || Neo.chosenCharacter, playerState = Neo.player) {
@@ -2071,17 +2067,11 @@ export function resumeGame() {
     const baseStacks = Math.max(1, Number(moveDef.maxStacks || 1));
     const characterStacks = Math.max(1, Number(moveDef.stackOverrides?.[characterKey] || baseStacks));
     const playerOverrideStacks = Math.max(0, Number(playerState?.moveStackOverrides?.[moveKey] || 0));
-    // Level milestones grant extra charges to the equipped move in a slot (e.g.
-    // Gelleh's Zip Lightning, the generic mobility/laser charge on the cadence).
-    const milestoneBonus = Neo.getMilestoneChargeBonus(
-      moveDef.slot,
-      moveKey,
-      characterKey,
-      Number(playerState?.level || 1),
-    );
     const hasBaneInsignia = !!playerState?.storyBaneInsignia || !!Neo.storyState?.rewards?.baneInsignia;
-    const storyBonus = moveDef.slot === 'dash' && hasBaneInsignia ? 1 : 0;
-    return Math.max(characterStacks, playerOverrideStacks || 0) + milestoneBonus + storyBonus;
+    return globalThis.NeoNyke.simulation.resolveCampaignMoveChargeCapacity({
+      slot: moveDef.slot, moveKey, characterKey, level: playerState?.level,
+      baseCharges: characterStacks, overrideCharges: playerOverrideStacks, storyBaneInsignia: hasBaneInsignia,
+    });
   }
 
   function getSlotCooldownDuration(slot, moveKey, attackSpeed = Neo.getAttackSpeedValue()) {

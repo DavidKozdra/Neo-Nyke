@@ -2,12 +2,14 @@
   const hitResolution = typeof require === 'function' ? require('./SharedHitResolutionSystem.js') : (root.NeoNyke?.simulation || {});
   const statusBook = typeof require === 'function' ? require('koz-engine-lib/Combat/statusBook.js') : root.KozEngine?.Combat?.statusBook;
   const timerApi = typeof require === 'function' ? require('koz-engine-lib/Time/stepTimer.js') : root.KozEngine?.Time?.stepTimer;
-  const api = factory(hitResolution, statusBook || {}, timerApi || {});
+  const combatRules = typeof require === 'function'
+    ? { ...require('./SharedDamageSystem.js'), ...require('./SharedEventItemSystem.js') } : (root.NeoNyke?.simulation || {});
+  const api = factory(hitResolution, statusBook || {}, timerApi || {}, combatRules);
   const namespace = root.NeoNyke = root.NeoNyke || {};
   namespace.simulation = namespace.simulation || {};
   Object.assign(namespace.simulation, api);
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function createSharedStatusApi(hitResolution, statusBook, timerApi) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function createSharedStatusApi(hitResolution, statusBook, timerApi, combatRules) {
   'use strict';
 
   // The campaign's canonical status-effect rules, extracted DOM-free so the
@@ -234,6 +236,33 @@
     return 0;
   }
 
+  function resolveCampaignEnemyStatusTickDamage(enemy, key, rawDamage, options = {}) {
+    const stats = options.itemStats || {};
+    let damage;
+    if (key === 'bleed' || key === 'fire') {
+      damage = combatRules.scaleCampaignDamage({ ...options, damage: rawDamage, enemy,
+        itemStats: stats, applyBleedBonus: key !== 'bleed' });
+      if (key === 'bleed') {
+        const resistance = getCampaignBleedResistance({ ...enemy, boss: options.isBoss }, options);
+        damage = Math.max(1, Math.round(damage / resistance
+          * Math.max(0.2, 1 - Math.max(0, Math.min(0.8, Number(enemy?.bleedResistance || 0))))
+          * Math.max(0, Number(options.enemyBleedDamageMultiplier ?? 1))));
+      }
+    } else damage = Math.max(1, Math.round(Number(rawDamage || 0)));
+    if (options.cursedBlood) damage = Math.max(1, Math.round(damage * 1.35));
+    const crit = key === 'bleed' && Number(stats.bleedCritChance || 0) > 0
+      && (options.random?.() ?? 1) < Number(stats.bleedCritChance);
+    if (crit) damage = Math.max(1, Math.round(damage * Number(stats.critMultiplier || 1.6)));
+    return { damage, crit };
+  }
+
+  function getCampaignStatusDrainHealing(key, damage, options = {}) {
+    const maxHp = Number(options.maxHp || 0);
+    if (key !== 'dark_drain' || !(damage > 0) || maxHp <= 0 || Number(options.hp || 0) >= maxHp || options.unavailable) return 0;
+    if (options.ownerKind === 'enemy') return Math.max(1, Math.min(Math.round(damage), Math.round(maxHp * 0.02)));
+    return combatRules.scaleCampaignHealingAmount(Math.min(damage * CAMPAIGN_STATUS_TICKS.dark_drain.healScale, maxHp * 0.015), options.itemStats);
+  }
+
   // Advance every DoT on an entity by dt, in the campaign's order (bleed →
   // fire → poison → dark_drain → static → slow decay). The caller owns damage
   // delivery and presentation through hooks:
@@ -397,6 +426,8 @@
     getCampaignBleedResistance,
     getCampaignGenericStatusResistance,
     getCampaignStatusTickDamage,
+    resolveCampaignEnemyStatusTickDamage,
+    getCampaignStatusDrainHealing,
     tickCampaignStatuses,
     getCampaignSlowMultiplier,
     getCampaignPoisonDamageMultiplier,

@@ -184,3 +184,45 @@ describe('SharedEventItemSystem kill transactions', () => {
     expect(authority.statusUntilTick).toEqual({ cowards_way: 12, mooggy_zoomies: 12, flying_unhitable: 12 });
   });
 });
+
+describe('canonical healing side effects', () => {
+  const { applyCampaignPlayerHealing, advanceCampaignOverhealBarrier, advanceCampaignThornDrain } = require('../js/simulation/SharedEventItemSystem');
+  test('overflow shielding caps, restarts decay and expires at the same rate in both state representations', () => {
+    const stats = { overhealBarrierChance: 1, overhealBarrierRatio: 0.35, overhealBarrierCapRatio: 0.16 };
+    const local = { hp: 100, maxHp: 100, overhealBarrier: 15, overhealBarrierAge: 4 };
+    const online = { hp: 100, maxHp: 100, barrier: 15, overhealBarrierAge: 4 };
+    const first = applyCampaignPlayerHealing(local, 20, { itemStats: stats, random: () => 0 });
+    const second = applyCampaignPlayerHealing(online, 20, { itemStats: stats, random: () => 0, barrierKey: 'barrier' });
+    expect(first).toEqual(second);
+    expect(first.barrierAdded).toBe(1);
+    expect(local.overhealBarrierAge).toBe(0);
+    advanceCampaignOverhealBarrier(local, 5);
+    advanceCampaignOverhealBarrier(online, 5, { barrierKey: 'barrier' });
+    expect(online.barrier).toBe(16);
+    for (let tick = 0; tick < 16; tick++) {
+      advanceCampaignOverhealBarrier(local, 0.05);
+      advanceCampaignOverhealBarrier(online, 0.05, { barrierKey: 'barrier' });
+    }
+    expect(online.barrier).toBe(0);
+    expect(local.overhealBarrier).toBe(0);
+  });
+
+  test('Gelleh pulses from a full-health heal and keeps the eight-tick recursion gate', () => {
+    const player = { characterKey: 'gelleh', hp: 100, maxHp: 100 };
+    expect(applyCampaignPlayerHealing(player, 1, { simulationTick: 0 }).pulse.damage).toBe(2);
+    expect(applyCampaignPlayerHealing(player, 1, { simulationTick: 0 }).pulse).toBeNull();
+    expect(applyCampaignPlayerHealing(player, 50, { simulationTick: 20 }).pulse).toEqual({ radius: 86, damage: 18, knockback: 55 });
+    expect(applyCampaignPlayerHealing(player, 1, { simulationTick: 20 }).pulse).toBeNull();
+    expect(applyCampaignPlayerHealing(player, 1, { simulationTick: 27 }).pulse).toBeNull();
+    expect(applyCampaignPlayerHealing(player, 1, { simulationTick: 28 }).pulse.damage).toBe(2);
+  });
+
+  test.each([20, 60, 144])('Thorn lingering pulses do not overrun their window at %i Hz', fps => {
+    const player = { thornDrainTime: 2.5, thornDrainRate: 3 };
+    const pulses = [];
+    for (let tick = 0; tick < fps * 4; tick++) pulses.push(...advanceCampaignThornDrain(player, 1 / fps));
+    expect(pulses).toEqual([1.5, 1.5, 1.5, 1.5, 1.5]);
+    expect(player.thornDrainTime).toBe(0);
+    expect(player.thornDrainRate).toBe(0);
+  });
+});

@@ -1,3 +1,4 @@
+require('../js/simulation/SharedProgressionSystem');
 const fs = require('node:fs');
 const path = require('node:path');
 

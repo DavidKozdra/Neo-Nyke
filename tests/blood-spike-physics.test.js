@@ -98,7 +98,8 @@ describe('runtime wiring', () => {
   test('campaign beams push spikes down the segment that hit them', () => {
     const combat = read('js/game/combat.js');
     expect(combat).toContain('pushHazardsWithBeamPath(path, beamKnockback, beamTickInterval)');
-    expect(combat).toContain('applyCampaignHazardBeamPush(hazard, segment.angle, force');
+    expect(combat).toContain('pushCampaignHazardsWithBeamPath(');
+    expect(read('js/simulation/SharedHazardSystem.js')).toContain('applyCampaignHazardBeamPush(hazard, segment.angle, force');
   });
 
   test('the authority runs the same integrator so clients agree on spike position', () => {

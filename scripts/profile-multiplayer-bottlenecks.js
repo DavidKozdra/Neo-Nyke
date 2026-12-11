@@ -7,6 +7,8 @@
 // delivery, authoritative simulation, and outbound snapshot/client delivery.
 
 const { performance } = require('node:perf_hooks');
+const { CONTINUOUS_BEAM_MOVES } = require('../js/simulation/SharedMoveContent');
+const { readMoveChargeState } = require('../js/simulation/NetworkCombatSystem');
 const {
   VirtualNetworkClock,
   LocalLoopbackNetwork,
@@ -126,6 +128,78 @@ function prepareCombatWorkload(room) {
   };
 }
 
+function prepareBeamWorkload(room, offset = 0) {
+  prepareCombatWorkload(room);
+  Object.values(room.authority.simulation.state.players).forEach((player, index) => {
+    const moveKey = CONTINUOUS_BEAM_MOVES[(offset + index) % CONTINUOUS_BEAM_MOVES.length];
+    player.equippedMoves.laser = moveKey;
+    player.ownedMoves[moveKey] = true;
+    player.moveStackOverrides = { [moveKey]: 2 };
+    player.anvilUpgrades = { move: { [moveKey]: { damage: 3, duration: 3, cooldown: 3 } } };
+  });
+  Object.assign(room.combat, { beams: true, beamCasts: 0, beamHits: 0, peakChannels: 0 });
+  const emit = room.authority._queueGameplayEvent.bind(room.authority);
+  room.authority._queueGameplayEvent = (eventType, data) => {
+    if (eventType === 'PLAYER_ABILITY_USED' && data.mode === 'beam') room.combat.beamCasts++;
+    if (eventType === 'ENEMY_HIT' && CONTINUOUS_BEAM_MOVES.includes(data.attackKind)) room.combat.beamHits++;
+    return emit(eventType, data);
+  };
+  room.authority.sendFullCorrection();
+  room.clock.runAll();
+}
+
+function prepareZoneWorkload(room) {
+  prepareCombatWorkload(room);
+  const state = room.authority.simulation.state;
+  Object.values(state.players).forEach(player => {
+    player.equippedMoves.smash = 'healing_zone';
+    player.ownedMoves.healing_zone = true;
+    // Keep the four fields overlapping, and healing active throughout the
+    // sample. These health/position fixtures are not campaign balance.
+    Object.assign(player, { x: 450, y: 350, hp: 5000, maxHp: 10000 });
+  });
+  Object.values(state.enemies).forEach((enemy, index) => {
+    const angle = index * Math.PI * 2 / 24;
+    enemy.x = 450 + Math.cos(angle) * 100;
+    enemy.y = 350 + Math.sin(angle) * 100;
+  });
+  Object.assign(room.combat, { zones: true, zoneCasts: 0, zoneHits: 0, zoneHeals: 0, peakZones: 0 });
+  const emit = room.authority._queueGameplayEvent.bind(room.authority);
+  room.authority._queueGameplayEvent = (eventType, data) => {
+    if (eventType === 'PLAYER_ABILITY_USED' && data.abilityId === 'healing_zone') room.combat.zoneCasts++;
+    if (eventType === 'ENEMY_HIT' && data.attackKind === 'healing_zone') room.combat.zoneHits++;
+    if (eventType === 'PLAYER_HEALED' && data.source === 'healing_zone') room.combat.zoneHeals++;
+    return emit(eventType, data);
+  };
+  room.authority.sendFullCorrection();
+  room.clock.runAll();
+}
+
+function sendRoomInputs(room, tick) {
+  room.clients.forEach((client, playerIndex) => {
+    const angle = ((tick * 0.15) + playerIndex * (Math.PI / 2)) % (Math.PI * 2);
+    client.sendInput({ moveX: room.combat?.zones ? 0 : Math.cos(angle), moveY: room.combat?.zones ? 0 : Math.sin(angle),
+      aimDirection: angle, buttons: room.combat?.zones ? 2 : room.combat?.beams ? 1 : 0 });
+    if (!room.combat || tick % 6 !== 0) return;
+    if (room.combat.zones) {
+      const player = client.state?.players?.[client.playerId];
+      if (player && !player.moveCharge && readMoveChargeState(player, 'healing_zone').charges > 0) client.sendAbility('healing_zone', angle);
+    } else if (room.combat.beams) {
+      const player = client.state?.players?.[client.playerId];
+      const moveKey = player?.equippedMoves?.laser;
+      if (moveKey && !player.beamChannel && readMoveChargeState(player, moveKey).charges > 0) client.sendAbility(moveKey, angle);
+    } else client.sendAction('ATTACK', angle);
+  });
+}
+
+function exercisedCombat(room) {
+  return room.combat.peakEnemies >= 24 && (room.combat.zones
+    ? room.combat.zoneCasts > 0 && room.combat.zoneHits > 0 && room.combat.zoneHeals > 0 && room.combat.peakZones >= 4
+    : room.combat.beams
+    ? room.combat.beamCasts > 0 && room.combat.beamHits > 0 && room.combat.peakChannels > 0
+    : room.combat.attacks > 0 && room.combat.peakProjectiles > 0);
+}
+
 function phaseDuration(samples, name, operation) {
   const startedAt = performance.now();
   operation();
@@ -135,13 +209,7 @@ function phaseDuration(samples, name, operation) {
 }
 
 function driveTick(room, tick, samples) {
-  phaseDuration(samples, 'input', () => {
-    room.clients.forEach((client, playerIndex) => {
-      const angle = ((tick * 0.15) + playerIndex * (Math.PI / 2)) % (Math.PI * 2);
-      client.sendInput({ moveX: Math.cos(angle), moveY: Math.sin(angle), aimDirection: angle, buttons: 0 });
-      if (room.combat && tick % 6 === 0) client.sendAction('ATTACK', angle);
-    });
-  });
+  phaseDuration(samples, 'input', () => sendRoomInputs(room, tick));
   phaseDuration(samples, 'inboundDelivery', () => room.clock.runAll());
   const authorityStartedAt = performance.now();
   room.authority.step(1);
@@ -151,6 +219,10 @@ function driveTick(room, tick, samples) {
   if (room.combat) {
     room.combat.peakEnemies = Math.max(room.combat.peakEnemies, Object.keys(room.authority.simulation.state.enemies).length);
     room.combat.peakProjectiles = Math.max(room.combat.peakProjectiles, Object.keys(room.authority.simulation.state.projectiles).length);
+    if (room.combat.beams) room.combat.peakChannels = Math.max(room.combat.peakChannels,
+      Object.values(room.authority.simulation.state.players).filter(player => player.beamChannel).length);
+    if (room.combat.zones) room.combat.peakZones = Math.max(room.combat.peakZones,
+      Object.values(room.authority.simulation.state.abilityEntities).filter(entity => entity.kind === 'healing_zone').length);
   }
   phaseDuration(samples, 'outboundDelivery', () => room.clock.runAll());
 }
@@ -170,11 +242,15 @@ async function main() {
   const players = option('players', 4, 1, 4);
   const ticks = option('ticks', 180, 20, 10_000);
   const enforce = process.argv.includes('--enforce');
-  const combat = process.argv.includes('--combat');
+  const beams = process.argv.includes('--beams');
+  const zones = process.argv.includes('--zones');
+  const combat = process.argv.includes('--combat') || beams || zones;
   const beforeMemory = process.memoryUsage();
   const startedAt = performance.now();
   const instances = await Promise.all(Array.from({ length: rooms }, (_unused, index) => createRoom(index, players)));
-  if (combat) instances.forEach(prepareCombatWorkload);
+  if (zones) instances.forEach(prepareZoneWorkload);
+  else if (beams) instances.forEach((room, index) => prepareBeamWorkload(room, index * players));
+  else if (combat) instances.forEach(prepareCombatWorkload);
   const admissionMs = performance.now() - startedAt;
   const samples = { input: [], inboundDelivery: [], authority: [], outboundDelivery: [] };
   for (let tick = 0; tick < ticks; tick += 1) instances.forEach(room => driveTick(room, tick, samples));
@@ -210,12 +286,23 @@ async function main() {
     playersPerRoom: players,
     totalPlayers: rooms * players,
     ticksPerRoom: ticks,
-    workload: combat ? 'sustained-combat' : 'movement',
+    workload: zones ? 'overlapping-healing-zones' : beams ? 'sustained-beams' : combat ? 'sustained-combat' : 'movement',
     ...(combat ? { combat: {
       enemiesPerRoom: 24,
       acceptedAttacks: instances.reduce((sum, room) => sum + room.combat.attacks, 0),
       peakProjectilesPerRoom: Math.max(...instances.map(room => room.combat.peakProjectiles)),
-      allRoomsExercisedCombat: instances.every(room => room.combat.attacks > 0 && room.combat.peakProjectiles > 0 && room.combat.peakEnemies >= 24),
+      ...(zones ? {
+        acceptedZoneCasts: instances.reduce((sum, room) => sum + room.combat.zoneCasts, 0),
+        zoneHits: instances.reduce((sum, room) => sum + room.combat.zoneHits, 0),
+        zoneHeals: instances.reduce((sum, room) => sum + room.combat.zoneHeals, 0),
+        peakZonesPerRoom: Math.max(...instances.map(room => room.combat.peakZones)),
+      } : {}),
+      ...(beams ? {
+        acceptedBeamCasts: instances.reduce((sum, room) => sum + room.combat.beamCasts, 0),
+        beamHits: instances.reduce((sum, room) => sum + room.combat.beamHits, 0),
+        peakChannelsPerRoom: Math.max(...instances.map(room => room.combat.peakChannels)),
+      } : {}),
+      allRoomsExercisedCombat: instances.every(exercisedCombat),
     } } : {}),
     admissionMs: Number(admissionMs.toFixed(1)),
     phases,
@@ -236,7 +323,7 @@ async function main() {
       outboundP95Under25Ms: phases.outboundDelivery.p95Ms < 25,
       bandwidthPerPlayerUnder80KiB: Math.round(network.bytes / logicalSeconds / (rooms * players)) < 80 * 1024,
       converged: true,
-      ...(combat ? { allRoomsExercisedCombat: instances.every(room => room.combat.attacks > 0 && room.combat.peakProjectiles > 0 && room.combat.peakEnemies >= 24) } : {}),
+      ...(combat ? { allRoomsExercisedCombat: instances.every(exercisedCombat) } : {}),
     },
   };
   process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
@@ -250,4 +337,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { percentile, summarize, phaseDuration, prepareCombatWorkload, createRoom, driveTick, verifyRoom };
+module.exports = { percentile, summarize, phaseDuration, prepareCombatWorkload, prepareBeamWorkload, prepareZoneWorkload, sendRoomInputs, createRoom, driveTick, verifyRoom };

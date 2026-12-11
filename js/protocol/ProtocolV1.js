@@ -11,6 +11,7 @@
   const PROTOCOL_VERSION = 1;
   const MAX_CLIENT_MESSAGE_BYTES = 16 * 1024;
   const MAX_AUTHORITY_MESSAGE_BYTES = 256 * 1024;
+  const MAX_GAMEPLAY_EVENTS_PER_BATCH = 256;
   const CLIENT_TO_AUTHORITY = 'client-to-authority';
   const AUTHORITY_TO_CLIENT = 'authority-to-client';
 
@@ -89,7 +90,7 @@
       direction: CLIENT_TO_AUTHORITY,
       delivery: { reliability: 'reliable', channel: 'gameplay', replaceable: false },
       fields: {
-        action: field('string', { required: true, enum: ['ATTACK', 'ABILITY', 'DASH', 'INTERACT', 'BEAM_MASH'] }),
+        action: field('string', { required: true, enum: ['ATTACK', 'ABILITY', 'ABILITY_RELEASE', 'DASH', 'INTERACT', 'BEAM_MASH'] }),
         inputSequence: field('integer', { required: true, min: 0, max: Number.MAX_SAFE_INTEGER }),
         aimDirection: field('number', { required: true, min: -Math.PI * 4, max: Math.PI * 4 }),
         equippedItemId: field('string', { maxLength: 96 }),
@@ -330,7 +331,7 @@
       direction: AUTHORITY_TO_CLIENT,
       delivery: { reliability: 'reliable', channel: 'gameplay', replaceable: false },
       fields: {
-        events: field('array', { required: true, minLength: 1, maxLength: 64 }),
+        events: field('array', { required: true, minLength: 1, maxLength: MAX_GAMEPLAY_EVENTS_PER_BATCH }),
       },
     },
     CHAT_MESSAGE: {
@@ -518,6 +519,7 @@
     PROTOCOL_VERSION,
     MAX_CLIENT_MESSAGE_BYTES,
     MAX_AUTHORITY_MESSAGE_BYTES,
+    MAX_GAMEPLAY_EVENTS_PER_BATCH,
     CLIENT_TO_AUTHORITY,
     AUTHORITY_TO_CLIENT,
     CLIENT_MESSAGE_TYPES,

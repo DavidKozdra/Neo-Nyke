@@ -37,13 +37,14 @@
     AUTHORITY_TO_CLIENT,
     MAX_CLIENT_MESSAGE_BYTES,
     MAX_AUTHORITY_MESSAGE_BYTES,
+    MAX_GAMEPLAY_EVENTS_PER_BATCH,
     encodedByteLength,
     validateEnvelope,
     createEnvelope,
     getDeliveryIntent,
   } = protocolApi;
 
-  const LOCAL_BUILD_VERSION = '1.0.0-campaign-parity-v42';
+  const LOCAL_BUILD_VERSION = '1.0.0-campaign-parity-v47';
   const LOCAL_GENERATION_VERSION = 1;
   const LOCAL_CONTENT_HASH = CAMPAIGN_CONTENT_VERSION || 'shared-neo-campaign-parity-v30';
   const LOCAL_CONTENT_VERSION = CAMPAIGN_CONTENT_VERSION || 'shared-neo-campaign-parity-v30';
@@ -1261,7 +1262,7 @@
           if (batchBytes + eventBytes > MAX_AUTHORITY_MESSAGE_BYTES - 1024) flush();
           batch.push(payload);
           batchBytes += eventBytes + 1;
-          if (batch.length === 64) flush();
+          if (batch.length === MAX_GAMEPLAY_EVENTS_PER_BATCH) flush();
         }
         this.metrics.gameplayEvents += 1;
       });
@@ -2035,7 +2036,9 @@
               message: `${player?.displayName || 'Player'} reconnected.`,
             });
           });
-          if (this.gameplayEvents.length > 128) this.gameplayEvents.splice(0, this.gameplayEvents.length - 128);
+          // A crowded continuous-damage tick can exceed 128 events by itself.
+          // Retain several complete batches until the next render observation.
+          if (this.gameplayEvents.length > 1024) this.gameplayEvents.splice(0, this.gameplayEvents.length - 1024);
           break;
         }
         case 'CHAT_MESSAGE':

@@ -83,17 +83,16 @@ async function createRunningParty(browser, pauseMode) {
 
   await Promise.all([openMultiplayer(host), openMultiplayer(guest)]);
   await host.locator('#multiplayerVisibilityToggle').click();
-  if (pauseMode === 'vote') await host.locator('#multiplayerPauseModeToggle').click();
   await host.locator('#multiplayerCreateRoom').click();
   await waitForStatus(host, 'waiting');
   const roomCode = await host.evaluate(() => globalThis.Neo.gameSession.snapshot().roomCode);
   if (pauseMode === 'vote') {
-    // Exercise the authority-backed toggle in the actual lobby too, not only
-    // the pre-create option. Round-trip through shared and back to vote.
-    await host.locator('#coopLobbyPauseMode').click();
-    await host.waitForFunction(() => globalThis.Neo.gameSession.snapshot().lobbyState?.pauseMode === 'shared');
-    await host.locator('#coopLobbyPauseMode').click();
-    await host.waitForFunction(() => globalThis.Neo.gameSession.snapshot().lobbyState?.pauseMode === 'vote');
+    // The pause rule is configured in the actual lobby. Round-trip through
+    // both authority-backed values before leaving it in vote mode.
+    for (const mode of ['vote', 'shared', 'vote']) {
+      await host.locator('#coopLobbyPauseMode').click();
+      await host.waitForFunction(expected => globalThis.Neo.gameSession.snapshot().lobbyState?.pauseMode === expected, mode);
+    }
   }
 
   await guest.locator('#multiplayerRoomCode').fill(roomCode);

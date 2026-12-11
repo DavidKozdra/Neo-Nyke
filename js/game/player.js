@@ -924,56 +924,30 @@ export function setOverhealBarrier(current, max, color) {
 }
 
 export function applyPlayerHealing(amount, options = {}) {
-    if (!Neo.player) return 0;
-    const healAmount = Math.max(0, Number(amount || 0));
-    if (healAmount <= 0) return 0;
-    const beforeHp = Number(Neo.player.hp || 0);
-    const maxHp = Math.max(1, Number(Neo.player.maxHp || 1));
-    const missing = Math.max(0, maxHp - beforeHp);
-    const gained = Math.min(missing, healAmount);
-    if (gained > 0) {
-      Neo.player.hp = Math.min(maxHp, beforeHp + gained);
-      window.achievementEvents?.emit('heal:applied', { amount: gained });
-
-      // only play the heal sound if it hasn't been played in the last 2 seconds (~120 frames)
+    const result = globalThis.NeoNyke.simulation.applyCampaignPlayerHealing(Neo.player, amount, {
+      itemStats: Neo.getItemStats?.() || {}, simulationTick: Neo.simulationTick,
+      random: () => Neo.nextRandom('encounter'),
+    });
+    if (result.healed > 0) {
+      window.achievementEvents?.emit('heal:applied', { amount: result.healed });
       const nowFrame = Number(Neo.frameId || 0);
       if (nowFrame - Number(Neo.player.lastHealSfxFrame || -9999) >= 120) {
         Neo.player.lastHealSfxFrame = nowFrame;
         Neo.playSfx?.('heal_player');
       }
     }
-    const overflow = Math.max(0, healAmount - gained);
-    const stats = Neo.getItemStats?.() || {};
-    const barrierRatio = Number(stats.overhealBarrierRatio || 0);
-    const barrierCap = maxHp * Number(stats.overhealBarrierCapRatio || 0);
-    const barrierChance = Number(stats.overhealBarrierChance || 0);
-    if (overflow > 0 && barrierRatio > 0 && barrierCap > 0 && Neo.nextRandom('encounter') < barrierChance) {
-      const addedBarrier = Math.min(barrierCap - Number(Neo.player.overhealBarrier || 0), overflow * barrierRatio);
-      if (addedBarrier > 0) {
-        setOverhealBarrier(
-          Math.min(barrierCap, Number(Neo.player.overhealBarrier || 0) + addedBarrier),
-          Math.max(Number(Neo.player.overhealBarrierMax || 0), barrierCap),
-          Neo.player.overhealBarrierColor || '#9cefff',
-        );
-        if (options.showBarrier !== false && Neo.spawnHealPopup) {
-          Neo.spawnHealPopup(Neo.player.x + Neo.rand(-8, 8), Neo.player.y - 36, addedBarrier, { color: '#9cefff', size: 12 });
-        }
-      }
+    if (result.barrierAdded > 0 && options.showBarrier !== false && Neo.spawnHealPopup) {
+      Neo.spawnHealPopup(Neo.player.x + Neo.rand(-8, 8), Neo.player.y - 36, result.barrierAdded, { color: '#9cefff', size: 12 });
     }
-    if ((gained > 0 || overflow > 0) && Neo.player.character === 'gelleh') {
-      const now = Number(Neo.simulationTick || 0);
-      if (now - Number(Neo.player.gellehHealPulseFrame || -9999) >= 8) {
-        Neo.player.gellehHealPulseFrame = now;
-        const radius = 86;
-        const pulseDamage = Math.max(2, Math.min(18, (gained + overflow) * 0.45));
-        Neo.forEachEnemyNearCircle?.(Neo.player.x, Neo.player.y, radius + 80, enemy => {
-          if (Neo.dist(Neo.player.x, Neo.player.y, enemy.x, enemy.y) > radius + enemy.r) return;
-          Neo.hitEnemy?.(enemy, pulseDamage, Neo.angleBetween(Neo.player, enemy), 55, '#dfffea', { rawDamage: true });
-        });
-        Neo.spawnParticle?.({ x: Neo.player.x, y: Neo.player.y, life: 0.25, ring: radius, c: '#dfffea' });
-      }
+    if (result.pulse) {
+      const { radius, damage, knockback } = result.pulse;
+      Neo.forEachEnemyNearCircle?.(Neo.player.x, Neo.player.y, radius + 80, enemy => {
+        if (Neo.dist(Neo.player.x, Neo.player.y, enemy.x, enemy.y) > radius + enemy.r) return;
+        Neo.hitEnemy?.(enemy, damage, Neo.angleBetween(Neo.player, enemy), knockback, '#dfffea', { rawDamage: true });
+      });
+      Neo.spawnParticle?.({ x: Neo.player.x, y: Neo.player.y, life: 0.25, ring: radius, c: '#dfffea' });
     }
-    return gained;
+    return result.healed;
   }
 
 export function getWizardPawStatCards() {

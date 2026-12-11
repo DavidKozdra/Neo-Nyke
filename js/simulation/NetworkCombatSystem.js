@@ -65,6 +65,10 @@
     WEAPON_PROJECTILE_ATTACKS = {},
     PROJECTILE_TYPE_DEFS = {},
     buildCampaignWeaponProjectileConfig = () => null,
+    resolveCampaignPrimaryCooldown,
+    resolveCampaignMoveCooldown,
+    resolveCampaignMoveChargeCapacity,
+    grantCampaignWeaponBlock,
     WEAPON_BASE_STATS = {},
     MOVE_BASE_STATS = {},
     FLYING_UNTOUCHABLE_DURATION_SECONDS = 5,
@@ -80,6 +84,11 @@
     advanceCampaignSeaSnakeBody = enemy => ({ segments: enemy?.seaSnakeSegments || [], addedSegments: 0 }),
     resolveCampaignBossIntro = () => null,
     BEAM_CHANNEL_PROFILES = {},
+    getCampaignBeamDuration,
+    resolveCampaignBeamPulse,
+    advanceCampaignBeamPulseTimer,
+    resolveCampaignBeamStatusProcs,
+    advanceCampaignTurtleWaveCost,
     BEAM_RECOIL_ACCEL = 45,
     WIZARD_LAZER_EXTRA_RECOIL = 220,
     steerBeamChannelAngle = (_moveKey, angle) => Number(angle) || 0,
@@ -160,6 +169,9 @@
     resolveRoomObstacleMovement = (_room, _entity, x, y) => ({ x, y, blockedX: false, blockedY: false }),
     circleIntersectsRoomObstacle = () => false,
     scaleCampaignDamage = options => Math.max(0, Number(options.damage || 0)),
+    resolveCampaignEnemyHitDamage,
+    resolveCampaignEnemyKnockback,
+    resolveCampaignEnemyImpactStun,
     getCampaignZoomiesDamageMultiplier = () => 1,
     resolveCampaignCrit = () => ({ isCrit: false, critMultiplier: 1 }),
     getCampaignWeaponSweepRange,
@@ -178,6 +190,8 @@
     getCampaignBleedResistance = () => 1,
     getCampaignGenericStatusResistance = () => 0,
     tickCampaignStatuses = () => [],
+    resolveCampaignEnemyStatusTickDamage,
+    getCampaignStatusDrainHealing,
     deriveCampaignItemStats = () => ({}),
     getBugCardHeavyHitThreshold = stacks => Math.max(0.01, 0.11 - Math.max(1, Number(stacks || 1)) * 0.01),
     MIRROR_ITEM_EFFECT_STRENGTH = 0.88,
@@ -186,6 +200,8 @@
     planCampaignThornMine = () => ({ count: 1, durationSeconds: 5, armSeconds: 0.18, triggerRadius: 34, blastRadius: 62, damage: 18, knockback: 170, bleedStacks: 1, bleedDuration: 4.5 }),
     planCampaignElBartoGraffiti = () => ({ spawn: false }),
     resolveCampaignPlayerDamage = () => ({ health: 0, dealt: 0, absorbed: 0, barrier: 0 }),
+    advanceCampaignPlayerBlock,
+    isCampaignPlayerBlocking,
     resolveCampaignStoredPotion = () => ({ ok: false, reason: 'UNAVAILABLE' }),
     resolveCampaignPotionBaseHeal = () => 40,
     getCampaignPotionCarryCap = () => 0,
@@ -195,15 +211,20 @@
     advanceCampaignExplosiveTrap = () => ({ ignored: true }),
     advanceCampaignLavaContact = () => ({ ignored: true }),
     advanceCampaignHazardPhysics = () => ({ ignored: true, moved: false }),
+    pushCampaignHazardsWithBeamPath,
     resolveCampaignOnHitStatusProcs = () => [],
     syncCampaignItemStats = state => state,
     applyCampaignKillCharge = () => ({ ok: true, intents: [] }),
+    applyCampaignGraveZoneBurst,
     resetGenericHealthRegen = () => false,
     advanceGenericHealthRegen = () => ({ active: false, healed: 0, pulses: [] }),
     applyCampaignInsuranceOnHit = player => ({ triggered: false, health: player?.hp || 0 }),
     resolveCampaignHemesScarfRetaliation = () => null,
     getCampaignHemesScarfPassiveBleedStacks = () => 0,
     advanceCampaignHemesScarfDrain = () => ({ started: false, active: false, heal: 0 }),
+    scaleCampaignHealingAmount, applyCampaignPlayerHealing, advanceCampaignOverhealBarrier,
+    resolveCampaignThornDrain, advanceCampaignThornDrain,
+    grantCampaignFloorCharacterBonus, getCampaignEnemyProgressionLevel,
     resolveCampaignKillAreaEffects = () => [],
     resolveCampaignSargesHammerDoubleKill = () => ({ triggered: false }),
     resolveCampaignMoggysCoatOpening = () => ({ consumePrime: false, targets: [] }),
@@ -279,6 +300,7 @@
     planCampaignRivalClawGauntlets = () => ({ initialDamage: 1, initialAngleOffset: -0.18, followupDelaySeconds: 0.12, followupDamage: 1, followupAngleOffset: 0.18, rangePadding: 48, knockback: 260, bleedStacks: 1, bleedDurationSeconds: 5, swingSeconds: 0.22 }),
     planCampaignPotionBath = () => ({ immediateHeal: 0, regenHealPerPulse: 0, regenDurationSeconds: 5, regenIntervalSeconds: 0.5, statusResistanceSeconds: 20, invulnerabilitySeconds: 5, concealmentSeconds: 5, bursts: [] }),
     resolveCampaignHealingZone = () => ({ radius: 62, durationSeconds: 4.8, healPerSecond: 7.36, damagePerSecond: 10, pulseIntervalSeconds: 0.5 }),
+    resolveCampaignHealingZoneStep,
     resolveCampaignFireCircle = () => ({ radius: 96, durationSeconds: 5.2, damagePerSecond: 18, pulseIntervalSeconds: 0.5, fireDurationSeconds: 2.8 }),
     resolveCampaignMooggySwipe = () => ({ chargeRatio: 0, damage: 44, range: 130, arc: Math.PI * 0.72, knockback: 0, bleedChance: 0.12, bleedStacks: 1, bleedDurationSeconds: 5, propArcBonus: 0.25, propDamage: 1 }),
     resolveCampaignMooggyHairball = () => ({ radius: 132, damage: 34, knockback: 180, poisonStacks: 3, poisonDurationSeconds: 6, stunSeconds: 0.8, slowStacks: 1, slowDurationSeconds: 4 }),
@@ -2146,7 +2168,11 @@
       || (authorityGameMode(state) === 'boss_rush' && room?.bossRushIntermission))
       ? { ...room, type: 'shop' }
       : room;
-    const result = purchaseCampaignShop(state, shopRoom, player, action);
+    const result = purchaseCampaignShop(state, shopRoom, player, action, {
+      potionCap: getCampaignPotionCarryCap(player),
+      applyHealing: amount => healAuthorityPlayer(state, player,
+        scaleCampaignHealingAmount(amount, player.itemStats, amount), 'shop', emitEvent),
+    });
     if (!result.ok) return false;
     emitEvent('SHOP_PURCHASED', { playerId: player.id, roomId: room.id, ...result, itemKey: result.kind === 'item' ? result.key : undefined });
     return true;
@@ -2219,7 +2245,9 @@
       return true;
     }
     const result = action.action === 'ACTIVATE_EQUIPMENT'
-      ? activateEquipment(player, action.itemKey, state.tick)
+      ? activateEquipment(player, action.itemKey, state.tick, 20, {
+          heal: (amount, source) => healAuthorityPlayer(state, player, amount, source, emitEvent),
+        })
       : applyInventoryCommand(player, { ...action, type: action.action }, { MOVE_SLOT_BY_KEY, WEAPON_BASE_STATS });
     if (!result.ok) {
       emitEvent('GAME_COMMAND_REJECTED', { playerId: player.id, command: action.action, reason: result.reason });
@@ -2288,18 +2316,15 @@
         const intervalTicks = Math.max(1, fleece.intervalSeconds * 20);
         if (!Number.isFinite(Number(player.goldenFleeceNextTick))) player.goldenFleeceNextTick = state.tick + intervalTicks;
         if (state.tick >= Number(player.goldenFleeceNextTick)) {
-          const before = Number(player.hp || 0);
-          player.hp = Math.min(Number(player.maxHp || 1), before + fleece.healAmount);
           player.goldenFleeceNextTick += intervalTicks;
-          const healedAmount = player.hp - before;
-          if (healedAmount > 0) emitEvent('PLAYER_HEALED', {
-            playerId: player.id, roomId: player.roomId, source: 'golden_fleece', healedAmount, health: player.hp,
-          });
+          healAuthorityPlayer(state, player, fleece.healAmount, 'golden_fleece', emitEvent);
         }
       } else {
         delete player.goldenFleeceNextTick;
       }
-      updateEquipmentEffects(player, state.tick).forEach(intent => {
+      updateEquipmentEffects(player, state.tick, 20, {
+        heal: (amount, source) => healAuthorityPlayer(state, player, amount, source, emitEvent),
+      }).forEach(intent => {
         const enemies = livingEncounterEnemies(state, player.roomId);
         if (intent.kind === 'missiles') {
           const count = Math.min(4, intent.stacks);
@@ -2553,6 +2578,8 @@
       }
       const killEffects = applyCampaignKillCharge(player, {
         itemStats: player.itemStats,
+        heal: amount => healAuthorityPlayer(state, player,
+          scaleCampaignHealingAmount(amount, player.itemStats), 'generic_health_item', emitEvent),
         difficulty: state.matchRules?.difficultyKey || 'medium',
         overcharged: !!state.matchRules?.overcharged,
         currentTick: state.tick,
@@ -2574,7 +2601,33 @@
           });
         } else if (intent.kind === 'grave_zone' && room) {
           room.hazards = Array.isArray(room.hazards) ? room.hazards : [];
-          room.hazards.push({ kind: 'grave_zone', ...intent, ttl: intent.duration, enemy: true, ownerId: player.id, source: 'grave_zone' });
+          room.hazards.push({ kind: 'grave_zone', ...intent, ttl: intent.duration, enemy: false, ownerId: player.id,
+            moveSpeed: Number(player.itemStats?.moveSpeedMultiplier || 1), source: 'grave_zone' });
+          applyCampaignGraveZoneBurst(enemy, player, intent, {
+            targets: livingEncounterEnemies(state, enemy.roomId),
+            getBaseDamage: () => getNetworkCampaignRawMeleeDamage(player),
+            random: () => randomService?.next('encounter') ?? 0.5,
+            randomFx: () => randomService?.next('fx') ?? 0.5,
+            hit: (target, damage, angle, knockback) => {
+              const before = Number(target.health || 0);
+              const result = {};
+              damageEnemy(state, target, damage, player.id, emitEvent, { attackKind: 'grave_zone', angle, knockback, result });
+              // Ordinary network corpse HP is clamped to zero. Campaign drain
+              // includes overkill, while rebirth/finisher HP changes still win.
+              return target.dead ? Number(result.damage || 0) : Math.max(0, before - Number(target.health || 0));
+            },
+            freeze: (target, seconds, stacks, duration) => {
+              target.stunnedUntilTick = Math.max(Number(target.stunnedUntilTick || 0), state.tick + Math.ceil(seconds * 20));
+              applyAuthorityStatus(state, target, 'slow', stacks, duration, player.id);
+              emitEvent('ITEM_DAMAGE_EFFECT', { playerId: player.id, enemyId: target.id, roomId: target.roomId, kind: 'freeze', itemKey: 'grave_zone' });
+            },
+            heal: (amount, minimum) => healAuthorityPlayer(state, player,
+              scaleCampaignHealingAmount(amount, player.itemStats, minimum), 'grave_zone', emitEvent),
+            spawn: rock => createPlayerProjectile(state, player, { kind: rock.kind, attackKind: 'grave_zone',
+              originX: rock.x, originY: rock.y, spawnDistance: 0, roomId: enemy.roomId,
+              speed: rock.speed, radius: rock.r, damage: rock.damage, knockback: rock.knockback,
+              pierce: rock.pierceCount, lifeTicks: rock.life * 20, color: rock.color }, rock.angle),
+          });
         }
         emitEvent('ITEM_KILL_EFFECT', { playerId, enemyId: enemy.id, ...intent });
       });
@@ -2677,6 +2730,48 @@
       * Math.max(0, Number(itemStats.levelEdgeDamageMultiplier || 1));
   }
 
+  function healAuthorityPlayer(state, player, amount, source, emitEvent, options = {}) {
+    if (!player || player.downed || player.disconnected) return 0;
+    const result = applyCampaignPlayerHealing(player, amount, {
+      itemStats: player.itemStats, barrierKey: 'barrier', simulationTick: state.tick,
+      random: () => combatRandomByState.get(state)?.next('encounter') ?? 1,
+    });
+    if (result.healed > 0 && options.emitHeal !== false) emitEvent('PLAYER_HEALED', {
+      playerId: player.id, roomId: player.roomId, source, healedAmount: result.healed, health: player.hp,
+    });
+    if (result.barrierAdded > 0 && options.showBarrier !== false) emitEvent('PLAYER_BARRIER_GAINED', {
+      playerId: player.id, roomId: player.roomId, source, amount: result.barrierAdded,
+    });
+    if (result.pulse) {
+      const { radius, damage, knockback } = result.pulse;
+      livingEncounterEnemies(state, player.roomId).forEach(enemy => {
+        if (Math.hypot(enemy.x - player.x, enemy.y - player.y) > radius + Number(enemy.radius || 0)) return;
+        damageEnemy(state, enemy, damage, player.id, emitEvent, {
+          rawDamage: true, attackKind: 'gelleh_heal_pulse', knockback,
+          angle: Math.atan2(enemy.y - player.y, enemy.x - player.x),
+        });
+      });
+      emitEvent('PLAYER_HEAL_PULSE', { playerId: player.id, roomId: player.roomId, radius });
+    }
+    return result.healed;
+  }
+
+  function rollAuthorityThornDrain(state, player, enemy, emitEvent, options = {}) {
+    if (!player || player.downed || player.disconnected) return;
+    const result = resolveCampaignThornDrain(player, {
+      itemStats: player.itemStats, melee: options.melee, bonusChance: options.drainChanceBonus,
+      enemyLevel: getCampaignEnemyProgressionLevel(enemy, {
+        playerLevel: player.level, floor: state.floorNumber, floorsEntered: state.floorsEntered,
+        progressionDepth: Number(state.runLoopIndex || 0) * MAX_FLOOR + Number(state.floorNumber || 1),
+      }),
+      random: () => combatRandomByState.get(state)?.next('encounter') ?? 1,
+    });
+    if (!result) return;
+    healAuthorityPlayer(state, player, result.heal, 'tooth_of_thorn', emitEvent);
+    emitEvent('ITEM_DAMAGE_EFFECT', { playerId: player.id, roomId: player.roomId,
+      enemyId: enemy.id, itemKey: 'tooth_of_thorn', kind: 'drain' });
+  }
+
   function damageEnemy(state, enemy, damage, playerId, emitEvent, details = {}) {
     if (!enemy || enemy.dead) return false;
     // Befriended rivals are fully invulnerable (they fight for the party).
@@ -2691,17 +2786,20 @@
     const attacker = details.attacker
       || state.enemies?.[details.attackerId]
       || state.players?.[playerId];
-    const loopNumber = Math.max(1, Math.floor((Math.max(1, Number(state.floorNumber || 1)) - 1) / MAX_FLOOR) + 1);
+    // Floors restart at one after a loop; cumulative floor visits can also lag
+    // when the party skips floors. The persisted loop index is authoritative.
+    const loopNumber = Math.max(1, Math.floor(Number(state.runLoopIndex || 0)) + 1);
     const attackerPoison = attacker?.statuses?.poison || {};
     const poisonMultiplier = getCampaignPoisonDamageMultiplier(
       Number(attackerPoison.stacks || 0),
       Number(attackerPoison.severity || 1),
     );
-    let incoming = details.preScaled ? Math.max(0, Math.round(Number(damage || 0))) : scaleCampaignDamage({
+    const hitItemStats = details.nativeEnemyAttack ? {} : attacker?.itemStats || {};
+    const scaledDamage = details.preScaled ? Math.max(0, Math.round(Number(damage || 0))) : scaleCampaignDamage({
       damage,
       raw: !!details.rawDamage,
       enemy,
-      itemStats: details.nativeEnemyAttack ? {} : attacker?.itemStats,
+      itemStats: details.rawDamage ? {} : hitItemStats,
       attackPower: attacker?.attackPower,
       attackerDamageMultiplier: Math.max(0.1, Number(attacker?.damageMultiplier || 1)),
       poisonDamageMultiplier: poisonMultiplier,
@@ -2709,34 +2807,31 @@
       isBoss: !!getEnemyDefinition(enemy.type)?.boss || !!enemy.miniBoss,
       hasBleed: getCampaignStatusStacks(enemy, 'bleed') > 0,
       applyBleedBonus: details.applyBleedBonus,
+      bountyWeaknessMultiplier: enemy.bountyWeakness && getCampaignStatusStacks(enemy, enemy.bountyWeakness) > 0 ? 1.35 : 1,
       glassCannon: !!state.matchRules?.glassCannon,
       loopNumber,
       enemyLoopDamageReduction: authorityDifficulty(state).enemyLoopDamageReduction,
     });
-    if (details.lightning) {
-      const copperPennyStacks = Math.max(0, Number(attacker?.items?.copper_penny || 0));
-      if (copperPennyStacks > 0) incoming = Math.max(1, Math.round(incoming * (1 + copperPennyStacks * 0.2)));
-    }
     const randomService = combatRandomByState.get(state);
-    const capeActive = Number(attacker?.equipmentEffectsUntilTick?.el_bartos_cape || 0) > Number(state.tick || 0);
+    const capeActive = !details.nativeEnemyAttack && Number(attacker?.equipmentEffectsUntilTick?.el_bartos_cape || 0) > Number(state.tick || 0);
     const canCrit = details.canCrit !== false;
     const crit = resolveCampaignCrit({
-      itemStats: canCrit ? attacker?.itemStats : {},
+      itemStats: canCrit ? hitItemStats : {},
       critBonus: details.critBonus,
       forced: canCrit && (sparkleMultiplier > 1 || (!!attacker?.elBartoAmbushReady && capeActive)),
       random: canCrit && randomService ? () => randomService.next('encounter') : () => 1,
     });
-    if (crit.isCrit) incoming = Math.round(incoming * crit.critMultiplier);
+    const incoming = resolveCampaignEnemyHitDamage({
+      scaledDamage, enemy, itemStats: hitItemStats, lightning: details.lightning,
+      copperPennyStacks: attacker?.items?.copper_penny,
+      graveZoneActive: state.tick < Number(enemy.graveZoneVulnerableUntilTick || 0),
+      hasSlow: getCampaignStatusStacks(enemy, 'slow') > 0, crit,
+    });
     if (canCrit && attacker?.elBartoAmbushReady && capeActive) attacker.elBartoAmbushReady = false;
-    // God-mode attackers hit harder for the duration of their window.
-    if (attacker && godModeActive(state, attacker) && !details.ignoreGodMode && !details.nativeEnemyAttack) incoming = Math.round(incoming * 1.4);
-    // Rivals shrug off a flat 20% of every hit (they're tougher than a normal
-    // enemy of the same stats); the god takes 5% off the top like the campaign.
-    if (enemy.type === 'rival') incoming = Math.max(1, Math.round(incoming * 0.8));
-    else if (enemy.type === 'god') incoming = Math.max(1, Math.round(incoming * 0.95));
-    const absorbed = Math.min(incoming, Math.max(0, Number(enemy.barrier || 0)));
+    const absorbed = details.ignoreBarrier ? 0 : Math.min(incoming, Math.max(0, Number(enemy.barrier || 0)));
     enemy.barrier = Math.max(0, Number(enemy.barrier || 0) - absorbed);
     const dealt = incoming - absorbed;
+    if (details.result) details.result.damage = dealt;
     enemy.health = Math.max(0, Number(enemy.health || 0) - dealt);
     enemy.hitTick = state.tick;
     const playerAttacker = state.players?.[playerId];
@@ -2747,20 +2842,26 @@
     // elites resist crowd control (they're shoved less and stun-gate higher);
     // the impulse pushes the enemy away along the hit angle so the world's
     // physics carries the shove, then the client shakes on the ENEMY_HIT event.
-    const knockback = Number(details.knockback || 0) * getEntityLevelKnockbackMultiplier(attacker);
+    const ccLevel = authorityEnemyCcLevel(state, enemy);
+    const knockback = Number(details.knockback || 0) * getEntityLevelKnockbackMultiplier(attacker)
+      * Number(hitItemStats.knockbackMultiplier || 1);
+    const appliedKnockback = resolveCampaignEnemyKnockback({
+      knockback, ccLevel, fullyAbsorbed: absorbed > 0 && dealt <= 0,
+    });
     if (knockback > 0 && Number.isFinite(Number(details.angle))) {
-      const ccLevel = authorityEnemyCcLevel(state, enemy);
-      const resistFactor = 1 / (1 + ccLevel + Math.max(0, Number(enemy.stunResistance || 0)));
-      const applied = knockback * resistFactor;
-      applyCampaignImpulse(enemy, Number(details.angle), applied);
+      applyCampaignImpulse(enemy, Number(details.angle), appliedKnockback);
+    }
+    if (Number.isFinite(Number(details.angle))) {
       enemy._lastHitAngle = Number(details.angle);
-      // Heavy hits briefly stun: lost ≥40% max HP in one blow, or a big shove.
-      const heavyHit = dealt >= Math.max(1, Number(enemy.maxHealth || 1)) * 0.4;
-      const heavyKnockback = applied >= 260;
-      if (heavyHit || heavyKnockback) {
-        const stunTicks = Math.max(2, Math.round((heavyHit ? 0.32 : 0.18) * 20 * Math.max(0.28, 1 - ccLevel * 0.4)));
-        enemy.stunnedUntilTick = Math.max(Number(enemy.stunnedUntilTick || 0), state.tick + stunTicks);
-      }
+    }
+    const stun = resolveCampaignEnemyImpactStun({
+      maxHealth: enemy.maxHealth, damage: dealt, knockback: appliedKnockback, ccLevel, stunResistance: enemy.stunResistance,
+      currentTime: state.elapsedSeconds ?? state.tick / 20, immuneUntil: enemy.heavyStunImmuneUntil,
+      boss: BOSS_ENEMY_TYPES.includes(enemy.type),
+    });
+    if (stun) {
+      enemy.stunnedUntilTick = Math.max(Number(enemy.stunnedUntilTick || 0), state.tick + Math.ceil(stun.seconds * 20));
+      enemy.heavyStunImmuneUntil = stun.immuneUntil;
     }
     emitEvent('ENEMY_HIT', {
       enemyId: enemy.id,
@@ -2775,6 +2876,10 @@
       // Impact weight drives the client's screenshake/hitstop on this hit.
       knockback: knockback > 0 ? knockback : undefined,
     });
+    if (!details.skipDrainRoll && !details.nativeEnemyAttack && !details.preScaled
+      && attacker === playerAttacker && !(absorbed > 0 && dealt <= 0)) {
+      rollAuthorityThornDrain(state, playerAttacker, enemy, emitEvent, details);
+    }
     if (enemy.health <= 0) defeatEnemy(state, enemy, playerId, emitEvent);
     return true;
   }
@@ -2905,7 +3010,8 @@
       radius: Number(definition.radius || 8),
       damage: Number(definition.damage || PROJECTILE_DAMAGE),
       knockback: Math.max(0, Number(definition.knockback ?? (definition.nativeEnemyAttack ? 120 : 0))),
-      // colour is derived client-side from `kind` (see NetworkGameView cosmetics)
+      // Preserve authored colour overrides; other colours derive from kind.
+      ...(definition.color ? { color: definition.color } : {}),
       attackKind: definition.attackKind || definition.weaponKey || definition.kind,
       remainingPierces: Math.max(0, Number(definition.pierce || 0)),
       hitEnemyIds: [],
@@ -3062,6 +3168,8 @@
       bleedStacks: Math.max(0, Number(definition.bleedStacks || 0)),
       bleedDuration: Math.max(0, Number(definition.bleedDuration || 0)),
       heal: Math.max(0, Number(definition.heal || 0)),
+      ...(definition.healPerSecond != null ? { healPerSecond: Math.max(0, Number(definition.healPerSecond)) } : {}),
+      ...(definition.damagePerSecond != null ? { damagePerSecond: Math.max(0, Number(definition.damagePerSecond)) } : {}),
       range: Math.max(0, Number(definition.range || 0)),
       burstRadius: Math.max(0, Number(definition.burstRadius || definition.radius || 0)),
       followOwner: !!definition.followOwner,
@@ -3101,13 +3209,7 @@
 
   function spawnPersistentMoveEntities(state, player, moveKey, stats, angle, options = {}) {
     const spawned = [];
-    if (moveKey === 'healing_zone') {
-      spawned.push(createAbilityEntity(state, player, {
-        kind: 'healing_zone', abilityId: moveKey, radius: stats.range || 130,
-        damage: stats.damage || 12, heal: 4, durationTicks: Math.round(Number(stats.duration || 3) * 20),
-        pulseIntervalTicks: 10,
-      }));
-    } else if (moveKey === 'fire_circle') {
+    if (moveKey === 'fire_circle') {
       const circle = resolveCampaignFireCircle({
         aoeRadiusMultiplier: player.itemStats?.aoeRadiusMultiplier,
         aoeDamageMultiplier: player.itemStats?.aoeDamageMultiplier,
@@ -3165,9 +3267,22 @@
     return spawned;
   }
 
+  function flushAuthorityZoneHealing(state, entity, delta, emitEvent, force = false) {
+    Object.entries(entity.healingFeedback || {}).forEach(([playerId, feedback]) => {
+      feedback.remaining -= delta;
+      if (!force && feedback.remaining > 1e-9) return;
+      if (feedback.amount > 0) emitEvent('PLAYER_HEALED', {
+        playerId, roomId: entity.roomId, source: 'healing_zone', healedAmount: feedback.amount,
+        health: state.players?.[playerId]?.hp,
+      });
+      delete entity.healingFeedback[playerId];
+    });
+  }
+
   function updateAbilityEntities(state, emitEvent, random, inputs = {}, fixedDelta = 1 / 20) {
     Object.entries(state.abilityEntities || {}).forEach(([entityId, entity]) => {
       if (state.tick >= Number(entity.expiresTick || 0)) {
+        flushAuthorityZoneHealing(state, entity, 0, emitEvent, true);
         delete state.abilityEntities[entityId];
         emitEvent('ABILITY_ENTITY_REMOVED', { entityId, roomId: entity.roomId, reason: 'expired' });
         return;
@@ -3175,6 +3290,7 @@
       const owner = state.players?.[entity.ownerId];
       if (!owner || owner.disconnected
         || (owner.roomId !== entity.roomId && entity.kind !== 'cult_follower_ally')) {
+        flushAuthorityZoneHealing(state, entity, 0, emitEvent, true);
         delete state.abilityEntities[entityId];
         return;
       }
@@ -3272,7 +3388,7 @@
             abilityTargetsInRadius(state, owner, entity.x, entity.y, entity.radius).forEach(enemy => {
               const hitAngle = Math.atan2(enemy.y - entity.y, enemy.x - entity.x);
               damageEnemy(state, enemy, entity.damage, owner.id, emitEvent, {
-                attackKind: 'titan_hammer', angle: hitAngle, knockback: effect.slamKnockback,
+                attackKind: 'titan_hammer', angle: hitAngle, knockback: effect.slamKnockback, melee: true,
               });
               if (!enemy.dead) enemy.stunnedUntilTick = Math.max(Number(enemy.stunnedUntilTick || 0), state.tick + Math.ceil(effect.stunSeconds * 20));
               targetIds.push(enemy.id);
@@ -3306,7 +3422,7 @@
           if (state.tick < Number(contacts[enemy.id] || 0)) return;
           const hitAngle = Math.atan2(enemy.y - entity.y, enemy.x - entity.x);
           damageEnemy(state, enemy, effect.contactDamage, owner.id, emitEvent, {
-            attackKind: 'titan_hammer', angle: hitAngle, knockback: effect.contactKnockback,
+            attackKind: 'titan_hammer', angle: hitAngle, knockback: effect.contactKnockback, melee: true,
           });
           contacts[enemy.id] = state.tick + Math.max(1, Math.ceil(effect.contactCooldownSeconds * 20));
         });
@@ -3329,6 +3445,34 @@
         });
         delete state.abilityEntities[entityId];
         emitEvent('ABILITY_ENTITY_PULSED', { entityId, playerId: owner.id, roomId: entity.roomId, abilityId: entity.abilityId, kind: 'thorn_mine', x: entity.x, y: entity.y, radius: entity.radius, targetIds });
+        return;
+      }
+      if (entity.kind === 'healing_zone') {
+        // Campaign zones heal and deal contact damage each fixed step. Their
+        // half-second entity pulse used to lump HP gains and lose item scaling.
+        // Older checkpoint entities retain their per-pulse payload as a fallback.
+        const interval = Math.max(1, Number(entity.pulseIntervalTicks || 10)) / 20;
+        const zone = resolveCampaignHealingZoneStep({
+          healPerSecond: entity.healPerSecond ?? Number(entity.heal || 0) / interval,
+          damagePerSecond: entity.damagePerSecond ?? Number(entity.damage || 0) / interval,
+        }, fixedDelta, owner.itemStats?.healingMultiplier);
+        const healTarget = livingRoomPlayers(state, entity.roomId)
+          .map(player => ({ player, distance: Math.hypot(player.x - entity.x, player.y - entity.y) }))
+          .filter(candidate => candidate.distance < entity.radius)
+          .sort((first, second) => first.distance - second.distance)[0]?.player;
+        if (healTarget) {
+          const gained = healAuthorityPlayer(state, healTarget, zone.heal, 'healing_zone', emitEvent, { emitHeal: false, showBarrier: false });
+          if (gained > 0) {
+            entity.healingFeedback ||= {};
+            const feedback = entity.healingFeedback[healTarget.id] ||= { amount: 0, remaining: 0.24 };
+            feedback.amount += gained;
+          }
+        }
+        flushAuthorityZoneHealing(state, entity, fixedDelta, emitEvent);
+        if (zone.damage > 0) abilityTargetsInRadius(state, owner, entity.x, entity.y, entity.radius).forEach(enemy => {
+          if (Math.hypot(enemy.x - entity.x, enemy.y - entity.y) >= Number(entity.radius) + Number(enemy.radius || 0)) return;
+          damageEnemy(state, enemy, zone.damage, owner.id, emitEvent, { attackKind: 'healing_zone', angle: 0, knockback: 0 });
+        });
         return;
       }
       if (state.tick < Number(entity.nextPulseTick || 0)) return;
@@ -3361,8 +3505,8 @@
         damageEnemy(state, enemy, entity.damage, owner.id, emitEvent, {
           attackKind: abilityId,
           knockback: Number(entity.knockback || 0),
-          // Healing Zone and Fire Circle stay deterministic environment pulses,
-          // but still use shared damage scaling and resistances in the hit path.
+          // Discrete environment pulses still use shared damage scaling and
+          // resistances in the hit path. Healing Zone has its continuous path above.
           ...(entity.kind === 'lava' ? { preScaled: true, canCrit: false } : { canCrit: false }),
           ...(entity.rawDamage ? { rawDamage: true } : {}),
           ...(entity.kind === 'excalibur_strike' ? { ignoreGodMode: true } : {}),
@@ -3382,15 +3526,6 @@
       });
       if (entity.kind !== 'lava' && entity.kind !== 'cult_follower_ally') {
         damageRivalsInRadius(state, owner, pulseX, pulseY, pulseRadius, entity.damage, emitEvent, abilityId, targetIds);
-      }
-      if (entity.kind === 'healing_zone') {
-        const healTarget = livingRoomPlayers(state, entity.roomId)
-          .map(player => ({ player, distance: Math.hypot(player.x - pulseX, player.y - pulseY) }))
-          .filter(candidate => candidate.distance < pulseRadius)
-          .sort((first, second) => first.distance - second.distance)[0]?.player;
-        if (healTarget) {
-          healTarget.hp = Math.min(Number(healTarget.maxHp || 100), Number(healTarget.hp || 0) + Number(entity.heal || 0));
-        }
       }
       if (entity.kind === 'lava' && state.tick >= Number(entity.nextStatusTick || 0)) {
         entity.nextStatusTick = state.tick + Math.max(1, Number(entity.statusIntervalTicks || 1));
@@ -3679,6 +3814,7 @@
         angle,
         knockback: sweepKnockback,
         rawDamage: !!definition.rawDamage,
+        melee: !!definition.melee,
       });
       if (!enemy.dead) applyAuthorityOnHitStatusProcs(state, enemy, player, {
         ...definition,
@@ -3815,15 +3951,19 @@
   }
 
   function resolvePlayerAttack(state, player, action, emitEvent, random) {
-    if (state.tick < Number(player.attackCooldownUntilTick || 0) || player.downed) return null;
+    if (player.downed) return null;
     const angle = Number(action.aimDirection);
     if (!Number.isFinite(angle)) return null;
     if (getPlayableEnemyPrimary(player.characterKey)) return queueEnemyNativePrimary(state, player, action, emitEvent);
+    const meleeMove = !player.equippedWeapon ? player.equippedMoves?.melee : '';
+    if (meleeMove) {
+      if (!hasMoveCharge(player, meleeMove)) return null;
+    } else if (state.tick < Number(player.attackCooldownUntilTick || 0)) return null;
     const attackSpeed = getNetworkCampaignAttackSpeed(state, player);
     if (!player.equippedWeapon && player.equippedMoves?.melee === 'mooggy_swipe') {
       const base = MOVE_BASE_STATS.mooggy_swipe || {};
       const stats = applyForgeStats(player, 'move', 'mooggy_swipe', base);
-      const cooldownTicks = Math.max(1, Math.ceil(Number(stats.cooldown || 0.5) * 20 / attackSpeed));
+      const cooldownTicks = Math.max(1, Math.ceil(resolveCampaignPrimaryCooldown({ baseCooldown: stats.cooldown, attackSpeed }) * 20));
       return beginHeldCharge(state, player, 'mooggy_swipe', 'melee', angle, cooldownTicks, emitEvent, action);
     }
     const authoredDefinition = getCampaignPrimaryAttack(player);
@@ -3909,6 +4049,7 @@
       definition.bleedDuration = slash.bleedDurationSeconds;
       definition.itemBleedChance = Number(player.itemStats?.bleedChance || 0);
       definition.propSweepStyle = 'slash';
+      definition.melee = true;
       targetIds = resolveSweep(state, player, definition, angle, emitEvent, random, 0, action.validationState);
     } else if (definition.mode === 'campaign_knave_blade') {
       const base = MOVE_BASE_STATS.knave_blade || {};
@@ -3917,7 +4058,7 @@
         anvilDamage: Number(upgradedStats.damage || 0) - Number(base.damage || 36),
         anvilRange: Number(upgradedStats.range || 0) - Number(base.range || 96),
       });
-      Object.assign(definition, blade, { bleedDuration: blade.bleedDurationSeconds, propSweepStyle: 'focused' });
+      Object.assign(definition, blade, { bleedDuration: blade.bleedDurationSeconds, propSweepStyle: 'focused', melee: true });
       targetIds = resolveSweep(state, player, definition, angle, emitEvent, random, 0, action.validationState);
     } else if (definition.mode === 'antony_bite') {
       const base = MOVE_BASE_STATS.antony_bite || {};
@@ -3932,6 +4073,7 @@
         arc: bite.arc,
         knockback: bite.knockback,
         darkDrainChance: bite.darkDrainChance,
+        melee: true,
         darkDrainStacks: bite.darkDrainStacks,
         darkDrainDuration: bite.darkDrainDurationSeconds,
       });
@@ -4020,12 +4162,17 @@
       segments = result.segments;
     }
 
-    // God mode drops the melee cadence to a 0.2s cooldown (4 ticks).
-    const godMeleeTicks = godModeActive(state, player) ? 4 : Number(definition.cooldownTicks || ATTACK_COOLDOWN_TICKS);
-    const attackReadyAtTick = state.tick + Math.max(1, Math.ceil(godMeleeTicks
-      * Math.max(0.45, Number(player.cooldownMultiplier || 1))
-      / attackSpeed));
+    if (player.equippedWeapon) grantCampaignWeaponBlock(player, player.equippedWeapon);
+    // Round only after attack-speed scaling. Rounding the base to ticks first
+    // slowed forged/high-speed attacks by an extra tick, while the old blanket
+    // God override incorrectly accelerated every equipped weapon.
+    const cooldownSeconds = resolveCampaignPrimaryCooldown({
+      baseCooldown: upgradedStats.cooldown ?? (meleeMove ? godModeActive(state, player) ? 0.2 : 0.35 : 0.5),
+      attackSpeed,
+    });
+    const attackReadyAtTick = state.tick + Math.max(1, Math.ceil(cooldownSeconds * 20));
     if (usesWeaponCharges) spendWeaponCharge(player, player.equippedWeapon, attackReadyAtTick);
+    else if (meleeMove) spendMoveCharge(player, meleeMove, attackReadyAtTick);
     else player.attackCooldownUntilTick = attackReadyAtTick;
     player.action = 'attack';
     player.actionTick = state.tick;
@@ -4051,6 +4198,7 @@
       segments,
       attackCooldownUntilTick: Number(player.attackCooldownUntilTick || 0),
       ...(usesWeaponCharges ? { weaponChargeState: readWeaponChargeState(player, player.equippedWeapon) } : {}),
+      ...(meleeMove ? { moveChargeState: readMoveChargeState(player, meleeMove) } : {}),
     });
     projectileIds.forEach(projectileId => {
       if (action.predictionId && state.projectiles?.[projectileId]) state.projectiles[projectileId].predictionId = action.predictionId;
@@ -4216,14 +4364,17 @@
   // moveCooldownUntilTick is kept in sync as the soonest-ready tick so existing
   // readers (the HUD, SharedInventorySystem) keep working without knowing about
   // charges at all.
-  // Full capacity for a move, base charges widened by any Extra Battery upgrade.
+  // Full capacity includes Extra Battery, level milestones and story rewards.
   function moveChargeCapacity(player, moveKey) {
     if (getEnemyNativeAction(moveKey)) return 1;
     if (contentApi.isPlayableEnemyCharacterKey(player?.characterKey || player?.character)
       && ENEMY_NATIVE_SIGNATURES.includes(moveKey)) return 1;
-    const base = getMoveBaseCharges(moveKey, player?.characterKey || player?.character);
-    const overrideMax = Math.max(0, Math.floor(Number(player?.moveStackOverrides?.[moveKey] || 0)));
-    return Math.max(1, base, overrideMax);
+    const characterKey = player?.characterKey || player?.character;
+    return resolveCampaignMoveChargeCapacity({
+      slot: MOVE_SLOT_BY_KEY[moveKey], moveKey, characterKey, level: player?.level,
+      baseCharges: getMoveBaseCharges(moveKey, characterKey),
+      overrideCharges: player?.moveStackOverrides?.[moveKey], storyBaneInsignia: player?.storyBaneInsignia,
+    });
   }
 
   // Read-only view of a move's charges, safe to call before the move has ever been
@@ -4276,6 +4427,9 @@
     if (pool.charges > 0) cooldowns[moveKey] = 0;
     else if (pool.timers.length) cooldowns[moveKey] = Math.min(...pool.timers);
     else cooldowns[moveKey] = 0;
+    if (!player.equippedWeapon && player.equippedMoves?.melee === moveKey) {
+      player.attackCooldownUntilTick = cooldowns[moveKey];
+    }
   }
 
   function hasMoveCharge(player, moveKey) {
@@ -4325,7 +4479,7 @@
     }
   }
 
-  function endBeamChannel(state, player) {
+  function endBeamChannel(state, player, endTick = state.tick) {
     const channel = player?.beamChannel;
     if (!channel) return;
     if (state.beamStruggles?.[player.id]) clearNetworkBeamStruggle(state, state.beamStruggles[player.id]);
@@ -4335,7 +4489,7 @@
     rescheduleLatestMoveCharge(
       player,
       channel.moveKey,
-      state.tick + Math.max(1, Number(channel.cooldownTicks || 1)),
+      endTick + Math.max(1, Number(channel.cooldownTicks || 1)),
     );
     player.beamChannel = null;
   }
@@ -4619,7 +4773,7 @@
       const channel = player?.beamChannel;
       if (!channel) continue;
       if (channel.nativeEnemyAttack) continue;
-      if (player.downed || player.disconnected || state.tick >= Number(channel.untilTick || 0)) {
+      if (player.downed || player.disconnected || Number(channel.remainingSeconds ?? (channel.untilTick - state.tick) / 20) <= 1e-9) {
         endBeamChannel(state, player);
         continue;
       }
@@ -4630,121 +4784,124 @@
         endBeamChannel(state, player);
         continue;
       }
-      const profile = BEAM_CHANNEL_PROFILES[channel.moveKey] || {};
       const itemStats = player.itemStats || {};
+      const baseStats = MOVE_BASE_STATS[channel.moveKey] || {};
+      const forged = applyForgeStats(player, 'move', channel.moveKey, baseStats);
+      const profile = resolveCampaignBeamPulse(channel.moveKey, {
+        godMode: godModeActive(state, player),
+        damageBonus: Number(forged.damage || 0) - Number(baseStats.damage || 0),
+        critBonus: Number(forged.critChance || 0) - Number(baseStats.critChance || 0),
+        characterKey: player.characterKey || player.character, turtleLaserSteps: player.turtleLaserSteps,
+        beamDamageMultiplier: itemStats.beamDamageMultiplier, beamWidthMultiplier: itemStats.beamWidthMultiplier,
+      });
+      const remainingSeconds = Number(channel.remainingSeconds ?? (channel.untilTick - state.tick) / 20);
+      const activeDelta = Math.min(fixedDelta, remainingSeconds);
       // Steer toward the freshest aim available: this tick's input stream when
       // present, otherwise the last aim the movement system recorded.
       const aimTarget = Number.isFinite(Number(input.aimDirection))
         ? Number(input.aimDirection)
         : Number(player.aimDirection) || 0;
-      channel.angle = steerBeamChannelAngle(channel.moveKey, channel.angle, aimTarget, fixedDelta, {
-        sweepDirection: channel.sweepDirection,
-        laserWeightMultiplier: itemStats.laserWeightMultiplier,
-      });
-      const struggle = state.beamStruggles?.[player.id]
+      const activeStruggle = state.beamStruggles?.[player.id];
+      if (!activeStruggle) channel.angle = steerBeamChannelAngle(channel.moveKey, channel.angle, aimTarget, activeDelta, {
+          sweepDirection: channel.sweepDirection, laserWeightMultiplier: itemStats.laserWeightMultiplier,
+        });
+      const struggle = activeStruggle
         || tryStartNetworkBeamStruggle(state, player, channel, emitEvent);
-      if (struggle && updateNetworkBeamStruggle(state, player, channel, emitEvent)) continue;
+      if (struggle && updateNetworkBeamStruggle(state, player, channel, emitEvent)) {
+        // Campaign freezes the channel clock throughout a beam struggle.
+        if (player.beamChannel === channel) {
+          channel.untilTick += Math.round(fixedDelta * 20);
+          rescheduleLatestMoveCharge(player, channel.moveKey, channel.untilTick + channel.cooldownTicks);
+        }
+        continue;
+      }
+      channel.remainingSeconds = Math.max(0, remainingSeconds - activeDelta);
       const weight = Math.max(0, Number(itemStats.laserWeightMultiplier ?? 1));
       const recoil = BEAM_RECOIL_ACCEL * weight + (channel.moveKey === 'wizard_lazer' ? WIZARD_LAZER_EXTRA_RECOIL : 0);
       if (recoil > 0) {
-        player.vx = Number(player.vx || 0) - Math.cos(channel.angle) * recoil * fixedDelta;
-        player.vy = Number(player.vy || 0) - Math.sin(channel.angle) * recoil * fixedDelta;
+        player.vx = Number(player.vx || 0) - Math.cos(channel.angle) * recoil * activeDelta;
+        player.vy = Number(player.vy || 0) - Math.sin(channel.angle) * recoil * activeDelta;
       }
       if (channel.moveKey === 'turtle_wave') {
-        channel.turtleHpTimer = Number(channel.turtleHpTimer || 0) + fixedDelta;
-        let exhausted = false;
-        while (channel.turtleHpTimer >= 1) {
-          channel.turtleHpTimer -= 1;
-          const drain = Math.min(TURTLE_WAVE_HP_PER_SECOND, Math.max(0, Number(player.hp || 0) - 1));
-          if (drain <= 0) { exhausted = true; break; }
-          player.hp = Math.max(1, Number(player.hp || 0) - drain);
-          if (player.hp <= 1) { exhausted = true; break; }
-        }
-        if (exhausted) {
+        const result = advanceCampaignTurtleWaveCost(player, channel.turtleHpTimer, activeDelta, {
+          costPerSecond: TURTLE_WAVE_HP_PER_SECOND,
+          bossFightActive: ['boss', 'god'].includes(currentRoom(state, player.roomId)?.type)
+            || livingEncounterEnemies(state, player.roomId).some(enemy => BOSS_ENEMY_TYPES.includes(enemy.type)),
+        });
+        channel.turtleHpTimer = result.timer;
+        result.drains.forEach(amount => emitEvent('PLAYER_HEALTH_SPENT', {
+          playerId: player.id, roomId: player.roomId, source: 'turtle_wave', amount, health: player.hp,
+        }));
+        if (result.exhausted) {
+          emitEvent('PLAYER_CHANNEL_EXHAUSTED', { playerId: player.id, roomId: player.roomId, source: 'turtle_wave' });
           endBeamChannel(state, player);
           continue;
         }
       }
-      channel.tickTimer = Number(channel.tickTimer || 0) - fixedDelta;
-      if (channel.tickTimer > 0) continue;
-      channel.tickTimer += Math.max(0.02, Number(profile.tickInterval || 0.08));
-      const baseStats = MOVE_BASE_STATS[channel.moveKey] || {};
-      const forged = applyForgeStats(player, 'move', channel.moveKey, baseStats);
-      const forgeScale = Number(baseStats.damage || 0) > 0
-        ? Math.max(0, Number(forged.damage || 0)) / Number(baseStats.damage)
-        : 1;
-      const turtleMult = (player.characterKey || player.character) === 'turtle_boy'
-        ? 1 + Math.max(0, Number(player.turtleLaserSteps || 0)) * 0.15
-        : 1;
-      const tickDamage = Math.max(1, Number(profile.tickDamage || 10))
-        * forgeScale * turtleMult * Math.max(0, Number(itemStats.beamDamageMultiplier || 1));
-      const padding = Math.max(1, Number(profile.padding || 6)) * Math.max(0.1, Number(itemStats.beamWidthMultiplier || 1));
-      const range = Number(profile.range || 430);
-      const beamKnockback = Number(profile.knockback || 60);
-      const fan = Array.isArray(profile.fan) ? profile.fan : [0];
-      const targetIds = [];
-      const hitThisTick = new Set();
-      const room = currentRoom(state, player.roomId);
-      const reflectRects = campaignBeamReflectRects(state, room);
-      const bounces = getCampaignPlayerBeamBounceCount(channel.moveKey);
-      fan.forEach(offset => {
-        const beamAngle = channel.angle + offset;
-        const beamPath = buildCampaignRicochetBeamPath({
-          originX: player.x, originY: player.y, angle: beamAngle, range, maxBounces: bounces, rects: reflectRects,
-        });
-        livingEncounterEnemies(state, player.roomId).forEach(enemy => {
-          const hitSegment = campaignBeamPathHitsCircle(beamPath, enemy.x, enemy.y, Number(enemy.radius || 20) + padding);
-          if (!hitSegment) return;
-          // An enemy straddling two fanned beams still takes one hit per tick.
-          if (hitThisTick.has(enemy.id)) return;
-          hitThisTick.add(enemy.id);
-          damageEnemy(state, enemy, tickDamage, player.id, emitEvent, {
-            attackKind: channel.moveKey, angle: hitSegment.angle, knockback: beamKnockback,
+      const schedule = advanceCampaignBeamPulseTimer(channel.tickTimer, activeDelta, profile.tickInterval);
+      channel.tickTimer = schedule.timer;
+      for (let pulseIndex = 0; pulseIndex < schedule.pulses; pulseIndex++) {
+        const tickDamage = profile.tickDamage;
+        const padding = profile.padding;
+        const range = Number(profile.range || 430);
+        const beamKnockback = Number(profile.knockback || 60);
+        const fan = Array.isArray(profile.fan) ? profile.fan : [0];
+        const targetIds = [];
+        const hitThisTick = new Set();
+        const room = currentRoom(state, player.roomId);
+        const reflectRects = campaignBeamReflectRects(state, room);
+        const bounces = getCampaignPlayerBeamBounceCount(channel.moveKey);
+        fan.forEach(offset => {
+          const beamAngle = channel.angle + offset;
+          const beamPath = buildCampaignRicochetBeamPath({
+            originX: player.x, originY: player.y, angle: beamAngle, range, maxBounces: bounces, rects: reflectRects,
           });
-          targetIds.push(enemy.id);
-          if (enemy.dead) return;
-          applyAuthorityOnHitStatusProcs(state, enemy, player, { beamFx: true }, roll);
-          applyAuthorityCampaignBeamChain(state, player, enemy, tickDamage, emitEvent, roll, channel.moveKey, targetIds);
-          if (channel.moveKey === 'blood_beam' && roll() < 0.05) {
-            applyAuthorityStatus(state, enemy, 'bleed', 1, 3.2, player.id);
-          }
-          if (channel.moveKey === 'thorn_blood_beams' && roll() < 0.35) {
-            applyAuthorityStatus(state, enemy, 'bleed', 1, 3.6, player.id);
-          }
-          if (channel.moveKey === 'mooggy_blood_beam') {
-            if (roll() < 0.5) applyPoisonStatus(state, enemy, 2, 5, player.id);
-            if (roll() < 0.18) enemy.stunnedUntilTick = Math.max(Number(enemy.stunnedUntilTick || 0), state.tick + 28);
-          }
-        });
-        rivalPlayers(state, player).forEach(target => {
-          if (!campaignBeamPathHitsCircle(beamPath, target.x, target.y, Number(target.radius || 18) + padding)) return;
-          damagePlayer(state, target, playerDamage(state, player.id, tickDamage), player.id, emitEvent, channel.moveKey);
-          targetIds.push(target.id);
-        });
-        (room?.destructibles || []).forEach(prop => {
-          if (prop?.broken || prop?.hidden || !campaignBeamPathHitsRect(beamPath, obstacleRect(prop), 4)) return;
-          damageNetworkDestructible(state, player.roomId, prop, 1, emitEvent, roll, { playerId: player.id, attackKind: channel.moveKey });
-        });
-      });
-      if (channel.moveKey === 'love_beam' && targetIds.length > 0) {
-        const heal = Math.min(5, targetIds.length * 0.8) * Math.max(0.05, Number(itemStats.healingMultiplier || 1));
-        const before = Number(player.hp || 0);
-        player.hp = Math.min(Number(player.maxHp || 100), before + heal);
-        if (player.hp > before) emitEvent('PLAYER_HEALED', {
-          playerId: player.id, roomId: player.roomId, source: 'love_beam', healedAmount: player.hp - before, health: player.hp,
-        });
-      }
-      if (channel.moveKey === 'holy_eye_beams' && targetIds.length > 0 && !channel.healRolled) {
-        channel.healRolled = true;
-        if (roll() < 0.25) {
-          const before = Number(player.hp || 0);
-          player.hp = Math.min(Number(player.maxHp || 100), before + Number(player.maxHp || 100) * 0.05
-            * Math.max(0.05, Number(itemStats.healingMultiplier || 1)));
-          if (player.hp > before) emitEvent('PLAYER_HEALED', {
-            playerId: player.id, roomId: player.roomId, source: 'holy_eye_beams', healedAmount: player.hp - before, health: player.hp,
+          livingEncounterEnemies(state, player.roomId).forEach(enemy => {
+            const hitSegment = campaignBeamPathHitsCircle(beamPath, enemy.x, enemy.y, Number(enemy.radius || 20) + padding);
+            if (!hitSegment) return;
+            if (channel.moveKey === 'thorn_blood_beams') rollAuthorityThornDrain(state, player, enemy, emitEvent);
+            // Thorn's drain is per ray; damage and statuses stay deduplicated.
+            if (hitThisTick.has(enemy.id)) return;
+            hitThisTick.add(enemy.id);
+            damageEnemy(state, enemy, tickDamage, player.id, emitEvent, {
+              attackKind: channel.moveKey, angle: hitSegment.angle, knockback: beamKnockback, critBonus: profile.critBonus,
+              skipDrainRoll: channel.moveKey === 'thorn_blood_beams',
+            });
+            targetIds.push(enemy.id);
+            if (enemy.dead) return;
+            applyAuthorityOnHitStatusProcs(state, enemy, player, { beamFx: true }, roll);
+            applyAuthorityCampaignBeamChain(state, player, enemy, tickDamage, emitEvent, roll, channel.moveKey, targetIds);
+            resolveCampaignBeamStatusProcs(channel.moveKey, roll).forEach(proc => {
+              if (proc.key === 'freeze') {
+                enemy.stunnedUntilTick = Math.max(Number(enemy.stunnedUntilTick || 0), state.tick + Math.ceil(proc.seconds * 20));
+                applyAuthorityStatus(state, enemy, 'slow', proc.stacks, proc.duration, player.id);
+              } else if (proc.key === 'poison') applyPoisonStatus(state, enemy, proc.stacks, proc.duration, player.id);
+              else applyAuthorityStatus(state, enemy, proc.key, proc.stacks,
+                proc.duration * Math.max(1, Number(itemStats.statusDurationMultiplier || 1)), player.id);
+            });
           });
+          rivalPlayers(state, player).forEach(target => {
+            if (!campaignBeamPathHitsCircle(beamPath, target.x, target.y, Number(target.radius || 18) + padding)) return;
+            damagePlayer(state, target, playerDamage(state, player.id, tickDamage), player.id, emitEvent, channel.moveKey);
+            targetIds.push(target.id);
+          });
+          pushCampaignHazardsWithBeamPath(room?.hazards, beamPath, beamKnockback, profile.tickInterval, campaignBeamPathHitsCircle);
+          (room?.destructibles || []).forEach(prop => {
+            if (prop?.broken || prop?.hidden || !campaignBeamPathHitsRect(beamPath, obstacleRect(prop), 4)) return;
+            damageNetworkDestructible(state, player.roomId, prop, 1, emitEvent, roll, { playerId: player.id, attackKind: channel.moveKey });
+          });
+        });
+        if (channel.moveKey === 'love_beam' && hitThisTick.size > 0) {
+          healAuthorityPlayer(state, player, Math.min(5, hitThisTick.size * 0.8)
+            * Math.max(0.05, Number(itemStats.healingMultiplier || 1)), 'love_beam', emitEvent);
+        }
+        if (channel.moveKey === 'holy_eye_beams' && hitThisTick.size > 0 && !channel.healRolled) {
+          channel.healRolled = true;
+          if (roll() < 0.25) healAuthorityPlayer(state, player, Number(player.maxHp || 100) * 0.05
+            * Math.max(0.05, Number(itemStats.healingMultiplier || 1)), 'holy_eye_beams', emitEvent);
         }
       }
+      if (channel.remainingSeconds <= 1e-9) endBeamChannel(state, player, state.tick + Math.ceil(activeDelta * 20));
     }
   }
 
@@ -4799,10 +4956,10 @@
       const entity = target === actor ? nativePrimaryRuntime.player : target.entity;
       if (amount > Number(entity.barrier || 0)) {
         entity.barrier = amount;
-        if ('hp' in entity) entity.nativeBarrierAge = 0;
+        if ('hp' in entity) entity.overhealBarrierAge = 0;
         else entity.barrierAge = 0;
       }
-      if (actor.nativeMoveKey === 'shield_guard') entity.nativeBarrierAge = 0;
+      if (actor.nativeMoveKey === 'shield_guard') entity.overhealBarrierAge = 0;
     },
     blastRadius: (actor, x, y, radius, damage, knockback, options = {}) => {
       const { state, player, emitEvent, moveKey } = nativePrimaryRuntime;
@@ -4972,11 +5129,12 @@
         pool.maxCharges = 1; pool.charges = 0; pool.timers = [until];
         (player.moveCooldownUntilTick ||= {})[key] = until;
       }
+      // Migrate checkpoints made before all player shields shared the decay clock.
       if (player.nativeBarrierAge != null) {
-        player.nativeBarrierAge += fixedDelta;
-        if (player.nativeBarrierAge > 5) player.barrier = Math.max(0, Number(player.barrier || 0) - fixedDelta * 20);
-        if (!(player.barrier > 0)) delete player.nativeBarrierAge;
+        player.overhealBarrierAge = player.nativeBarrierAge;
+        delete player.nativeBarrierAge;
       }
+      advanceCampaignOverhealBarrier(player, fixedDelta, { barrierKey: 'barrier' });
       const cast = player.enemyNativePrimary;
       if (!cast) return;
       const clear = () => {
@@ -5123,6 +5281,7 @@
       && contentApi.getPlayableEnemyDefinition(player.characterKey)?.moveLoadout?.[slot] === null) return null;
     const expectedAction = slot === 'dash' ? 'DASH' : 'ABILITY';
     if (action.action !== expectedAction) return null;
+    if (slot === 'laser' && player.beamChannel) return null;
     const stats = applyForgeStats(player, 'move', moveKey, MOVE_BASE_STATS[moveKey] || {});
     if (!execution.releaseHeldCharge && !hasMoveCharge(player, moveKey)) return null;
     const angle = Number(action.aimDirection);
@@ -5140,17 +5299,13 @@
     const dashAngle = Math.hypot(dashMoveX, dashMoveY) > 0.15
       ? Math.atan2(dashMoveY, dashMoveX)
       : angle;
-    // God mode slashes ability cooldowns (laser 2.8s, smash 2s, dash 0.7x).
-    const godCooldownMult = godModeActive(state, player)
-      ? (slot === 'laser' ? 2.8 / Math.max(0.5, Number(stats.cooldown || 3.2)) : slot === 'smash' ? 2 / Math.max(0.5, Number(stats.cooldown || 4.2)) : 0.7)
-      : 1;
-    const characterCooldownMult = slot === 'laser'
-      ? Number(player.laserCooldownMultiplier || 1)
-      : 1;
-    const cooldownTicks = Math.max(1, Math.ceil(
-      Number(stats.cooldown || 0.5) * 20 * godCooldownMult * characterCooldownMult
-        / getNetworkCampaignAttackSpeed(state, player),
-    ));
+    // Authored/forged cooldowns take precedence over God-mode fallbacks in the
+    // campaign. Round only after attack speed and character/story modifiers.
+    const cooldownTicks = Math.max(1, Math.ceil(resolveCampaignMoveCooldown({
+      baseCooldown: stats.cooldown ?? 0.5, slot,
+      attackSpeed: getNetworkCampaignAttackSpeed(state, player),
+      laserCooldownMultiplier: player.laserCooldownMultiplier, storyBaneInsignia: player.storyBaneInsignia,
+    }) * 20));
     if (HOLD_TO_CHARGE_MOVES[moveKey] && !execution.releaseHeldCharge) {
       return beginHeldCharge(state, player, moveKey, slot, angle, cooldownTicks, emitEvent, action);
     }
@@ -5215,6 +5370,7 @@
       } else if (moveKey === 'princess_shield') {
         const shield = resolveCampaignPrincessShield({ maxHp: player.maxHp, barrier: player.barrier });
         player.barrier = shield.barrier;
+        player.overhealBarrierAge = 0;
         mode = 'shield';
       } else if (moveKey === 'dash') {
         // Plain dash is a 0.16s velocity glide with i-frames, exactly like the
@@ -5638,15 +5794,20 @@
         // the player's live aim, deals its damage on the campaign's tick
         // cadence, and ends on release or when the duration runs out.
         if (moveKey === 'turtle_wave' && Number(player.hp || 0) <= 1) return null;
-        if (moveKey === 'god_sweep') sweepDirection = (typeof random === 'function' ? random() : 0.5) < 0.5 ? -1 : 1;
+        if (moveKey === 'god_sweep') sweepDirection = (typeof random === 'function' ? random() : random?.next?.('encounter') ?? 0.5) < 0.5 ? -1 : 1;
         const profile = BEAM_CHANNEL_PROFILES[moveKey] || {};
+        const duration = getCampaignBeamDuration(moveKey, {
+          godMode: godModeActive(state, player),
+          durationBonus: Number(stats.duration || 0) - Number(MOVE_BASE_STATS[moveKey]?.duration || 0),
+        });
         effectRadius = Number(profile.range || stats.range || 430);
         player.beamChannel = {
           moveKey,
           angle,
           sweepDirection,
           startTick: state.tick,
-          untilTick: state.tick + Math.max(1, Math.round(Math.max(0.1, Number(profile.duration || stats.duration || 0.58)) * 20)),
+          untilTick: state.tick + Math.max(1, Math.ceil(duration * 20)),
+          remainingSeconds: duration,
           tickTimer: 0,
           turtleHpTimer: 0,
           healRolled: false,
@@ -5896,6 +6057,7 @@
         });
         const room = currentRoom(state, player.roomId);
         player.barrier = powerUp.barrier;
+        player.overhealBarrierAge = 0;
         player.turtlePowerUpUntilTick = state.tick + Math.max(1, Math.round(powerUp.durationSeconds * 20));
         player.turtlePowerUpPower = powerUp.power;
         effectRadius = powerUp.radius;
@@ -5931,7 +6093,7 @@
           randomDistance: roll,
         });
         Object.keys(statuses).forEach(key => clearCampaignStatus(player, key));
-        player.hp = Math.min(Number(player.maxHp || 100), Number(player.hp || 0) + bath.immediateHeal);
+        healAuthorityPlayer(state, player, bath.immediateHeal, 'potion_bath', emitEvent);
         player.potionBathStatusResistUntilTick = Math.max(Number(player.potionBathStatusResistUntilTick || 0), state.tick + Math.ceil(bath.statusResistanceSeconds * 20));
         player.potionBathInvulnerableUntilTick = Math.max(Number(player.potionBathInvulnerableUntilTick || 0), state.tick + Math.ceil(bath.invulnerabilitySeconds * 20));
         player.potionBathConcealedUntilTick = Math.max(Number(player.potionBathConcealedUntilTick || 0), state.tick + Math.ceil(bath.concealmentSeconds * 20));
@@ -6037,14 +6199,8 @@
           burstTargets.length * biscuits.healMaxHpRatioPerTarget,
         );
         if (healRatio > 0) {
-          const before = Number(player.hp || 0);
-          const heal = Number(player.maxHp || 100) * healRatio
-            * Math.max(0.05, Number(player.itemStats?.healingMultiplier || 1));
-          player.hp = Math.min(Number(player.maxHp || 100), before + heal);
-          if (player.hp > before) emitEvent('PLAYER_HEALED', {
-            playerId: player.id, roomId: player.roomId, source: moveKey,
-            healedAmount: player.hp - before, health: player.hp,
-          });
+          healAuthorityPlayer(state, player, scaleCampaignHealingAmount(Number(player.maxHp || 100) * healRatio,
+            player.itemStats), moveKey, emitEvent);
         }
         biscuits.biscuits.forEach(biscuit => {
           projectileIds.push(createPlayerProjectile(state, player, {
@@ -6143,8 +6299,6 @@
         originY = Number.isFinite(Number(action.targetY)) ? Number(action.targetY) : player.y;
         mode = 'summon';
       } else if (moveKey === 'healing_zone') {
-        const heal = 0;
-        player.hp = Math.min(Number(player.maxHp || 100), Number(player.hp || 0) + heal);
         const statusUntil = player.statusUntilTick || (player.statusUntilTick = {});
         statusUntil[moveKey] = state.tick + Math.max(1, Math.round(Number(stats.duration || 3) * 20));
         if (moveKey === 'healing_zone') {
@@ -6157,6 +6311,8 @@
             radius: zone.radius,
             damage: zone.damagePerSecond * zone.pulseIntervalSeconds,
             heal: zone.healPerSecond * zone.pulseIntervalSeconds,
+            healPerSecond: zone.healPerSecond,
+            damagePerSecond: zone.damagePerSecond,
             durationTicks: Math.round(zone.durationSeconds * 20),
             pulseIntervalTicks: Math.round(zone.pulseIntervalSeconds * 20),
           });
@@ -6209,7 +6365,7 @@
           damageEnemy(state, enemy, damage, player.id, emitEvent, {
             attackKind: moveKey,
             angle: Math.atan2(enemy.y - player.y, enemy.x - player.x),
-            knockback: smash.knockback,
+            knockback: smash.knockback, melee: true,
             // God mode is represented by the campaign's authored 82 base here,
             // rather than NetworkCombatSystem's generic 1.4 multiplier.
             ignoreGodMode: true,
@@ -6593,6 +6749,7 @@
       });
       const actions = Array.isArray(inputs[player.id]?.actions) ? inputs[player.id].actions : [];
       if (state.tick < Number(player.stunnedUntilTick || 0)) {
+        if (actions.some(action => action?.action === 'ABILITY_RELEASE' && action.abilityId === player.beamChannel?.moveKey)) endBeamChannel(state, player);
         player.action = 'stunned';
         return;
       }
@@ -6634,15 +6791,19 @@
             attackCooldownUntilTick: Number(player.attackCooldownUntilTick || 0),
             ...(weaponKey && weaponChargeCapacity(player, weaponKey) > 1
               ? { weaponChargeState: readWeaponChargeState(player, weaponKey) }
-              : meleeMove === 'mooggy_swipe'
+              : meleeMove
                 ? { moveChargeState: readMoveChargeState(player, meleeMove) }
                 : {}),
             reason: player.downed ? 'DOWNED' : 'COOLDOWN_OR_INVALID',
           });
         }
       }
-      actions.filter(action => action?.action === 'ABILITY' || action?.action === 'DASH')
+      actions.filter(action => ['ABILITY', 'ABILITY_RELEASE', 'DASH'].includes(action?.action))
         .forEach(action => {
+          if (action.action === 'ABILITY_RELEASE') {
+            if (action.abilityId === player.beamChannel?.moveKey) endBeamChannel(state, player);
+            return;
+          }
           const result = resolvePlayerAbility(state, player, action, emitEvent, random);
           if (!result && action.predictionId) {
             emitEvent('ACTION_REJECTED', {
@@ -6690,6 +6851,10 @@
       emitEvent('PLAYER_DAMAGE_BLOCKED', { playerId: player.id, sourceId, roomId: player.roomId, attackKind });
       return;
     }
+    if (isCampaignPlayerBlocking(player, options)) {
+      emitEvent('PLAYER_DAMAGE_BLOCKED', { playerId: player.id, sourceId, roomId: player.roomId, attackKind, reason: 'block' });
+      return;
+    }
     const challengeModifiers = state.matchRules?.challengeModifiers || {};
     const noHitChallenge = !!(state.matchRules?.noHit || challengeModifiers.no_hit || challengeModifiers.noHit);
     // Campaign's Never Get Hit runs before damage mitigation: any real accepted
@@ -6721,7 +6886,7 @@
     // Campaign parity (game/world.js damagePlayer): a minor enemy fighting in a
     // pack hits harder. Scales the base amount, so damage reduction, barriers
     // and the per-hit cap below still apply on top.
-    const packAttacker = sourceId ? state.enemies?.[sourceId] : null;
+    const packAttacker = !options.statusTick && sourceId ? state.enemies?.[sourceId] : null;
     const packDamageMultiplier = Math.max(1, Number(packAttacker?.minorPackDamageMultiplier || 1));
     const mirrorAttacker = packAttacker?.behavior === 'mirror' ? packAttacker : null;
     const mirrorStats = mirrorAttacker?.mirrorItemStats || {};
@@ -6768,7 +6933,7 @@
       barrier: player.barrier,
       ironLungApplies: itemStats.hasIronLung && room?.type !== 'boss' && room?.type !== 'god',
       bossLike,
-      applyDamageCaps: !player.enemyBody,
+      applyDamageCaps: !resolvedOptions.noInvFrames && !player.enemyBody,
       ...resolvedOptions,
     });
     const { absorbed } = resolvedDamage;
@@ -6912,6 +7077,7 @@
       knockbackAngle: impulse?.angle,
       knockbackMagnitude: impulse?.magnitude,
     });
+    return dealt;
   }
 
   function playerInsideRoomHazard(player, hazard) {
@@ -7200,12 +7366,7 @@
               attackKind: 'lightning_cross', angle: hit.angle, knockback: Number(hazard.knockback || 120),
             });
             if (!enemy.dead) applyAuthorityOnHitStatusProcs(state, enemy, owner, { lightning: true }, combatRandomByState.get(state));
-            const before = Number(owner.hp || 0);
-            owner.hp = Math.min(Number(owner.maxHp || 100), before + Number(owner.maxHp || 100) * Number(hazard.healPct || 0));
-            const healedAmount = owner.hp - before;
-            if (healedAmount > 0) emitEvent('PLAYER_HEALED', {
-              playerId: owner.id, source: 'lightning_cross', healedAmount, health: owner.hp,
-            });
+            healAuthorityPlayer(state, owner, Number(owner.maxHp || 100) * Number(hazard.healPct || 0), 'lightning_cross', emitEvent);
           });
           return;
         }
@@ -7541,44 +7702,25 @@
 
   function scaleAuthorityStatusDamage(state, enemy, key, rawDamage, status) {
     const owner = state.players?.[status?.ownerId];
-    const loopNumber = Math.max(1, Math.floor((Math.max(1, Number(state.floorNumber || 1)) - 1) / MAX_FLOOR) + 1);
-    let damage = Math.max(0, Number(rawDamage || 0));
-    if (key === 'bleed' || key === 'fire') {
-      damage = scaleCampaignDamage({
-        damage,
-        enemy,
-        itemStats: owner?.itemStats,
-        attackPower: owner?.attackPower,
-        attackerDamageMultiplier: Math.max(0.1, Number(owner?.damageMultiplier || 1)),
-        zoomiesDamageMultiplier: getPlayerZoomiesDamageMultiplier(state, owner),
-        isBoss: !!getEnemyDefinition(enemy.type)?.boss || !!enemy.miniBoss,
-        hasBleed: getCampaignStatusStacks(enemy, 'bleed') > 0,
-        applyBleedBonus: key !== 'bleed',
-        glassCannon: !!state.matchRules?.glassCannon,
-        loopNumber,
-        enemyLoopDamageReduction: authorityDifficulty(state).enemyLoopDamageReduction,
-      });
-    } else {
-      damage = scaleCampaignDamage({
-        damage: Math.max(1, Math.round(damage)),
-        enemy,
-        itemStats: owner?.itemStats,
-        raw: true,
-        loopNumber,
-        enemyLoopDamageReduction: authorityDifficulty(state).enemyLoopDamageReduction,
-      });
-    }
-    if (key === 'bleed') {
-      const divisor = getCampaignBleedResistance(enemy, {
-        progressionDepth: Number(state.floorNumber || 1),
-        maxFloor: MAX_FLOOR,
-      });
-      const innateResistance = Math.max(0, Math.min(0.8, Number(enemy.bleedResistance || 0)));
-      damage = damage / divisor
-        * Math.max(0.2, 1 - innateResistance)
-        * Math.max(0, Number(authorityDifficulty(state).enemyBleedDamageMultiplier ?? 1));
-    }
-    return Math.max(1, Math.round(damage));
+    const stats = owner?.itemStats || {};
+    const poison = owner?.statuses?.poison || {};
+    const challenges = state.matchRules?.challengeModifiers || {};
+    return resolveCampaignEnemyStatusTickDamage(enemy, key, rawDamage, {
+      itemStats: stats, attackPower: owner?.attackPower,
+      attackerDamageMultiplier: Math.max(0.1, Number(owner?.damageMultiplier || 1)),
+      poisonDamageMultiplier: getCampaignPoisonDamageMultiplier(Number(poison.stacks || 0), Number(poison.severity || 1)),
+      zoomiesDamageMultiplier: getPlayerZoomiesDamageMultiplier(state, owner),
+      isBoss: !!getEnemyDefinition(enemy.type)?.boss || !!enemy.miniBoss,
+      hasBleed: getCampaignStatusStacks(enemy, 'bleed') > 0,
+      bountyWeaknessMultiplier: enemy.bountyWeakness && getCampaignStatusStacks(enemy, enemy.bountyWeakness) > 0 ? 1.35 : 1,
+      glassCannon: !!(state.matchRules?.glassCannon || challenges.glass_cannon),
+      cursedBlood: !!challenges.cursed_blood,
+      loopNumber: Math.max(1, Number(state.runLoopIndex || 0) + 1),
+      progressionDepth: Math.max(1, Number(state.floorsEntered || state.floorNumber || 1)), maxFloor: MAX_FLOOR,
+      enemyLoopDamageReduction: authorityDifficulty(state).enemyLoopDamageReduction,
+      enemyBleedDamageMultiplier: authorityDifficulty(state).enemyBleedDamageMultiplier,
+      random: () => combatRandomByState.get(state)?.next('encounter') ?? 1,
+    });
   }
 
   function updateAuthorityStatuses(state, fixedDelta, emitEvent) {
@@ -7602,12 +7744,19 @@
         maxHp: enemy.maxHealth,
         isDead: () => !!enemy.dead,
         dealDamage: (key, rawDamage, status) => {
-          const damage = scaleAuthorityStatusDamage(state, enemy, key, rawDamage, status);
-          damageEnemy(state, enemy, damage, status.ownerId, emitEvent, {
-            attackKind: key,
-            preScaled: true,
-            canCrit: false,
+          const { damage, crit } = scaleAuthorityStatusDamage(state, enemy, key, rawDamage, status);
+          // Campaign DoT directly subtracts HP: ordinary hit barriers,
+          // invulnerability, on-hit procs and impact modifiers do not apply.
+          enemy.health = Number(enemy.health || 0) - damage;
+          emitEvent('ENEMY_HIT', { enemyId: enemy.id, playerId: status.ownerId,
+            damage, absorbed: 0, health: enemy.health, attackKind: key, crit, statusTick: true, stacks: status.stacks });
+          const owner = state.players?.[status.ownerId];
+          const heal = getCampaignStatusDrainHealing(key, damage, {
+            hp: owner?.hp, maxHp: owner?.maxHp, itemStats: owner?.itemStats,
+            unavailable: !owner || owner.downed || owner.disconnected || owner.roomId !== enemy.roomId,
           });
+          if (heal > 0) healAuthorityPlayer(state, owner, heal, key, emitEvent);
+          if (enemy.health <= 0) defeatEnemy(state, enemy, status.ownerId, emitEvent);
           return damage;
         },
       });
@@ -7626,11 +7775,22 @@
         dealDamage: (key, rawDamage, status) => {
           const severity = Number(stats.negativeStatusMultiplier || 1);
           const damage = Math.max(0.25, rawDamage * getCampaignPlayerStatusDamageMultiplier(key, stats) * severity);
-          damagePlayer(state, player, damage, status.ownerId || key, emitEvent, key, {
-            ignoreInv: true,
-            noInvFrames: true,
-          });
-          return damage;
+          return Number(damagePlayer(state, player, damage, status.ownerId || key, emitEvent, key, {
+            ignoreInv: true, noInvFrames: true, statusTick: true,
+            sourceKey: state.enemies?.[status.ownerId]?.type || key,
+          }) || 0);
+        },
+        onTick: (key, status, dealt) => {
+          const owner = state.enemies?.[status.ownerId];
+          const maxHp = Number(owner?.maxHealth || owner?.health || 0);
+          const heal = getCampaignStatusDrainHealing(key, dealt, { ownerKind: 'enemy',
+            hp: owner?.health, maxHp, unavailable: !owner || owner.dead || owner.roomId !== player.roomId });
+          if (!(heal > 0)) return;
+          const before = Number(owner.health || 0);
+          owner.health = Math.min(maxHp, before + heal);
+          owner.hp = owner.health;
+          const gained = Math.round(owner.health - before);
+          if (gained > 0) emitEvent('ENEMY_HEALED', { enemyId: owner.id, roomId: owner.roomId, amount: gained, source: key });
         },
       });
     });
@@ -7651,9 +7811,7 @@
       const interval = Math.max(0.05, Number(player.potionBathRegenInterval || 0.5));
       while (player.potionBathRegenAccum >= interval) {
         player.potionBathRegenAccum -= interval;
-        const before = Number(player.hp || 0);
-        player.hp = Math.min(Number(player.maxHp || 100), before + Math.max(1, Number(player.potionBathRegenHeal || 0)));
-        const healedAmount = player.hp - before;
+        const healedAmount = healAuthorityPlayer(state, player, Math.max(1, Number(player.potionBathRegenHeal || 0)), 'potion_bath', emitEvent);
         if (healedAmount > 0) emitEvent('POTION_BATH_REGEN', { playerId: player.id, healedAmount, health: player.hp });
       }
     });
@@ -7662,14 +7820,18 @@
   function updateGenericHealthRegen(state, fixedDelta, emitEvent) {
     Object.values(state.players || {}).forEach(player => {
       if (!player || player.downed || player.disconnected) return;
-      const regen = advanceGenericHealthRegen(player, fixedDelta, { itemStats: player.itemStats });
-      regen.pulses.forEach(healedAmount => emitEvent('PLAYER_HEALED', {
-        playerId: player.id,
-        roomId: player.roomId,
-        source: 'generic_health_item',
-        healedAmount,
-        health: player.hp,
-      }));
+      advanceGenericHealthRegen(player, fixedDelta, {
+        itemStats: player.itemStats,
+        heal: amount => healAuthorityPlayer(state, player, scaleCampaignHealingAmount(amount, player.itemStats),
+          'generic_health_item', emitEvent),
+      });
+    });
+  }
+
+  function updateAuthorityThornDrain(state, fixedDelta, emitEvent) {
+    Object.values(state.players || {}).forEach(player => {
+      if (!player || player.downed || player.disconnected) return;
+      advanceCampaignThornDrain(player, fixedDelta).forEach(amount => healAuthorityPlayer(state, player, amount, 'tooth_of_thorn', emitEvent));
     });
   }
 
@@ -9780,12 +9942,12 @@
         healingMultiplier: owner.itemStats?.healingMultiplier,
         pickups: Object.values(state.pickups || {}).filter(pickup => pickup.roomId === owner.roomId),
       });
-      owner.hp = result.health;
+      const healedAmount = healAuthorityPlayer(state, owner, result.requestedHeal, 'sarges_hammer', emitEvent, { showBarrier: false });
       // Loot remains an authoritative, fixed collection target in multiplayer.
       // The campaign helper also supplies single-player-only visual pull impulses;
       // applying them here makes replicated pickups slide between snapshots.
       emitEvent('SARGES_HAMMER_RETURNED', {
-        projectileId: projectile.id, playerId: owner.id, healedAmount: result.healedAmount,
+        projectileId: projectile.id, playerId: owner.id, healedAmount,
         pickupIds: [],
       });
     };
@@ -10133,6 +10295,7 @@
         nativeEnemyAttack: !!projectile.nativeEnemyAttack,
         canCrit: projectile.nativeEnemyAttack ? false : undefined,
         ignoreGodMode: !!projectile.ignoreGodMode,
+        drainChanceBonus: projectile.hitOptions?.drainChanceBonus,
       });
       const projectileOwner = state.players?.[projectile.ownerId];
       if (!hitEnemy.dead) {
@@ -10562,7 +10725,7 @@
             rollItem: (nextRandom, excludeKeys) => rollRunItem(state, nextRandom, { excludeKeys }),
           }, emitEvent);
         } else if (purchase.offerKind === 'vitality') {
-          player.hp = Math.min(player.maxHp, Number(player.hp || 0) + purchase.heal * Math.max(1, Number(player.itemStats?.healingMultiplier || 1)));
+          healAuthorityPlayer(state, player, scaleCampaignHealingAmount(purchase.heal, player.itemStats, 20), 'secret_vendor', emitEvent);
         } else if (purchase.offerKind === 'xp') {
           awardCampaignExperience(state, player, purchase.xp, emitEvent, {
             roomId: pickup.roomId,
@@ -10669,16 +10832,16 @@
       } else if (pickup.type === 'apple' || pickup.type === 'fruit') {
         const room = currentRoom(state, pickup.roomId);
         const gardenRandom = random?.scoped?.(`garden:respawn:${state.floorNumber}:${pickup.roomId}:${pickup.gardenNodeId}:${state.tick}`);
-        const collected = collectCampaignGardenFruit(room, pickup, state.elapsedSeconds, {
+        collectCampaignGardenFruit(room, pickup, state.elapsedSeconds, {
           random: gardenRandom ? () => gardenRandom.next() : authorityFallbackRandom,
           minimumRespawnSeconds: 12,
           respawnSpreadSeconds: 10,
         });
-        if (!collected.ok) return;
-        amount = collected.heal * Math.max(1, Number(player.itemStats?.healingMultiplier || 1));
-        const before = Number(player.hp || 0);
-        player.hp = Math.min(Number(player.maxHp || 100), before + amount);
-        amount = Math.max(0, player.hp - before);
+        // Ordinary apples (including prop drops) have no garden node. The
+        // garden transaction schedules regrowth when applicable; every fruit
+        // still heals and is collected, as in the campaign pickup path.
+        amount = healAuthorityPlayer(state, player,
+          scaleCampaignHealingAmount(Math.max(10, Number(pickup.heal || 20)), player.itemStats, 10), 'fruit', emitEvent);
       }
       let healedAmount = 0;
       if (pickup.type === 'potion') {
@@ -10691,6 +10854,7 @@
           }),
           random: () => random?.next?.('encounter') ?? 1,
           getPotionCarryCap: getCampaignPotionCarryCap,
+          heal: amount => healAuthorityPlayer(state, player, amount, 'potion', emitEvent, { emitHeal: false }),
         });
         if (!potion.ok) return;
         amount = potion.kind === 'stored' ? potion.storedGain : potion.requestedHeal;
@@ -10895,6 +11059,7 @@
     state.floorSeed = floorSeed;
     state.enemies = {};
     state.projectiles = {};
+    Object.values(state.abilityEntities || {}).forEach(entity => flushAuthorityZoneHealing(state, entity, 0, emitEvent, true));
     state.abilityEntities = {};
     state.pickups = {};
     state.interactables = {};
@@ -10922,6 +11087,9 @@
       player.y = height / 2;
       player.vx = 0;
       player.vy = 0;
+      if (grantCampaignFloorCharacterBonus(player, state.floorsEntered)) emitEvent('PLAYER_FLOOR_BONUS', {
+        playerId: player.id, roomId: player.roomId, kind: 'turtle_laser', steps: player.turtleLaserSteps,
+      });
     });
     applyPartyRivalCurses(state, emitEvent);
     schedulePartyRivalCompanions(state, emitEvent);
@@ -11313,6 +11481,7 @@
       // is spendable on this tick, rather than a tick late.
       tickWeaponCharges(state);
       tickMoveCharges(state);
+      Object.values(state.players || {}).forEach(player => advanceCampaignPlayerBlock(player, fixedDelta));
       updatePlayerActions(state, inputs, emitEvent, random);
       updatePlayerHeldCharges(state, inputs, emitEvent, random);
       updateEnemyPlayerSignatures(state, inputs, fixedDelta, emitEvent);
@@ -11334,6 +11503,7 @@
       updatePotionBathEffects(state, fixedDelta, emitEvent);
       updateAuthorityStatuses(state, fixedDelta, emitEvent);
       updateGenericHealthRegen(state, fixedDelta, emitEvent);
+      updateAuthorityThornDrain(state, fixedDelta, emitEvent);
       updateAuthorityAllies(state, fixedDelta, emitEvent);
       updateEnemies(state, fixedDelta, emitEvent);
       updateProjectiles(state, fixedDelta, emitEvent, random, inputs);

@@ -1970,7 +1970,7 @@ describe('authoritative network combat system', () => {
     expect(room.destructibles[0].hp).toBe(1);
   });
 
-  test('server owns persistent zones, pulses, and expiry', () => {
+  test('server owns continuous zone damage, healing, and expiry', () => {
     const { state, simulation, events } = combatHarness('gelleh');
     const player = state.players.p1;
     applyNetworkHeroProfile(player, 'gelleh');
@@ -1991,7 +1991,7 @@ describe('authoritative network combat system', () => {
     ]);
     expect(player.hp).toBeGreaterThan(40);
     expect(enemy.health).toBeLessThan(enemy.maxHealth);
-    expect(events).toContainEqual(expect.objectContaining({ eventType: 'ABILITY_ENTITY_PULSED' }));
+    expect(events).toContainEqual(expect.objectContaining({ eventType: 'ENEMY_HIT', data: expect.objectContaining({ attackKind: 'healing_zone' }) }));
 
     for (let tick = 0; tick < 210; tick += 1) simulation.updateGame({}, 0.05);
     expect(state.abilityEntities).toEqual({});
@@ -2373,7 +2373,7 @@ describe('authoritative network combat system', () => {
     expect(events).toContainEqual(expect.objectContaining({ eventType: 'ROOM_CLEARED', data: { roomId: room.id } }));
   });
 
-  test('Healing Zone gives its nearest ally the campaign charged pulse instead of owner-only fixed healing', () => {
+  test('Healing Zone continuously heals its nearest living party member', () => {
     const { state, simulation } = combatHarness('gelleh');
     const player = state.players.p1;
     applyNetworkHeroProfile(player, 'gelleh');
@@ -2391,11 +2391,13 @@ describe('authoritative network combat system', () => {
     expect(zone.radius).toBeCloseTo(124);
     expect(zone.expiresTick - state.tick).toBeGreaterThan(180);
     // The campaign field heals the nearest living party member, not a fixed
-    // owner reference. Move the caster out before the next half-second pulse.
+    // owner reference. Move the caster out after its first two fixed steps.
+    const casterHealth = player.hp;
+    expect(casterHealth).toBeCloseTo(21.6192);
     player.x += 300;
     for (let tick = 0; tick < 10; tick += 1) simulation.updateGame({}, 0.05);
     expect(state.players.p2.hp).toBeGreaterThan(20);
-    expect(player.hp).toBeCloseTo(28.096);
+    expect(player.hp).toBe(casterHealth);
   });
 
   test('server enforces authored invulnerability and Hammer Smash stun', () => {

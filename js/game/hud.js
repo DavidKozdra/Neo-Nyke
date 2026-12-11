@@ -1602,7 +1602,7 @@
   // automatically by updateEquipmentEffects when HP drops below 15%.
   function activateChuruStick() {
     if (!Neo.player) return;
-    const heal = Neo.scalePlayerHealing?.(Neo.player.maxHp * 0.3, 1) ?? Math.max(1, Neo.player.maxHp * 0.3);
+    const heal = globalThis.NeoNyke.simulation.getCampaignEquipmentHeal(Neo.player, 'churu_stick', 1, Neo.getItemStats?.()?.healingMultiplier);
     const gained = Neo.applyPlayerHealing?.(heal) ?? 0;
     Neo.spawnHealPopup?.(Neo.player.x, Neo.player.y - 24, gained, { color: '#ffb6d5', size: 16 });
     Neo.ringBurst(Neo.player.x, Neo.player.y, 60, '#ffb6d5', 0.6);
@@ -1676,8 +1676,7 @@
   function tickSkizzardRegen(stacks = 1) {
     if (!Neo.player || Neo.player.hp >= Neo.player.maxHp) return;
     stacks = Math.max(1, Math.floor(Number(stacks || 1)));
-    const healRatio = 0.025 * (1 + (stacks - 1) * 0.45);
-    const heal = Neo.scalePlayerHealing?.(Neo.player.maxHp * healRatio, 1) ?? Math.max(1, Neo.player.maxHp * healRatio);
+    const heal = globalThis.NeoNyke.simulation.getCampaignEquipmentHeal(Neo.player, 'skizzard_tail', stacks, Neo.getItemStats?.()?.healingMultiplier);
     const gained = Neo.applyPlayerHealing?.(heal) ?? 0;
     if (gained > 0) {
       Neo.spawnHealPopup?.(Neo.player.x + Neo.rand(-8, 8), Neo.player.y - 22, gained, { color: '#8fffd2', size: 13 });

@@ -1,3 +1,4 @@
+require('../js/simulation/SharedEventItemSystem');
 const fs = require('node:fs');
 const path = require('node:path');
 

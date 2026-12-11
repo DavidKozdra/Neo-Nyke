@@ -159,7 +159,7 @@
     // Thorn's blade sharpened for an assassin: tighter arc, faster swing, and a
     // far higher bleed chance carrying two stacks instead of one.
     knave_blade: Object.freeze({ mode: 'sweep', arc: 1.10, color: '#ff4d6d', bleedChance: 0.35, bleedStacks: 2, bleedDuration: 5 }),
-    shield_bash: Object.freeze({ mode: 'sweep', arc: 1.35, color: '#9cefff' }),
+    shield_bash: Object.freeze({ mode: 'sweep', arc: 1.35, color: '#9cefff', blockSeconds: 0.22 }),
     stone_fists: Object.freeze({ mode: 'sweep', arc: 1.5, color: '#a8875e' }),
   });
 
@@ -186,6 +186,29 @@
       if (source && typeof source === 'object') Object.assign(merged, source);
     });
     return Object.keys(merged).length ? merged : null;
+  }
+
+  // Primary attacks use their authored cooldown, capped at half by forging,
+  // then attack speed. God mode only changes the caller's fallback for moves
+  // without authored tuning; it never replaces a weapon's cooldown.
+  function resolveCampaignPrimaryCooldown(options = {}) {
+    const base = Math.max(0, Number(options.baseCooldown ?? 0.5));
+    const bonus = Number(options.cooldownBonus || 0);
+    const attackSpeed = Math.max(0.2, Number(options.attackSpeed ?? 1));
+    return Math.max(base * 0.5, base + bonus) / attackSpeed;
+  }
+
+  function resolveCampaignMoveCooldown(options = {}) {
+    const duration = resolveCampaignPrimaryCooldown(options);
+    if (options.slot === 'laser') return duration * Number(options.laserCooldownMultiplier || 1);
+    if (options.slot === 'dash' && options.storyBaneInsignia) return duration * 0.85;
+    return duration;
+  }
+
+  function grantCampaignWeaponBlock(player, weaponKey) {
+    const duration = Number(DEFAULT_WEAPON_ATTACKS[weaponKey]?.blockSeconds || 0);
+    if (player && duration > 0) player.blockTimer = Math.max(Number(player.blockTimer || 0), duration);
+    return duration;
   }
 
   // Both campaign and the multiplayer authority create these projectiles.  A
@@ -230,5 +253,8 @@
     getCharacterStartingItems,
     getDefaultWeaponAttack,
     buildCampaignWeaponProjectileConfig,
+    resolveCampaignPrimaryCooldown,
+    resolveCampaignMoveCooldown,
+    grantCampaignWeaponBlock,
   };
 });

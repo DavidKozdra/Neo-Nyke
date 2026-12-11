@@ -603,11 +603,17 @@ async function main() {
       const sampleMovement = at => {
         if (!globalThis.__networkCaptureMovement) return;
         const actor = globalThis.Neo?.player;
+        const view = globalThis.Neo?.multiplayerGameView;
         if (actor) {
           globalThis.__networkMovementSamples.push({
             at,
+            sampledAt: performance.now(),
             x: Number(actor.x || 0),
             y: Number(actor.y || 0),
+            tick: view?.currentSample?.tick,
+            prediction: view?.localPredictedPlayer && { x: view.localPredictedPlayer.x, y: view.localPredictedPlayer.y },
+            reconciliation: view?.reconciliationOffset && { ...view.reconciliationOffset },
+            presentationAt: view?.lastPresentationFrameAt,
           });
         }
         requestAnimationFrame(sampleMovement);
@@ -626,11 +632,19 @@ async function main() {
           sample.x - samples[index].x,
           sample.y - samples[index].y,
         ),
-        elapsedMs: Math.max(0.01, sample.at - samples[index].at),
+        // Position is projected using performance.now() inside the game loop.
+        // Chromium's rAF timestamp can predate that work by a variable amount
+        // under software-rendered 3D load. Compare positions on their actual
+        // presentation clock; retain rAF intervals separately as frame evidence.
+        elapsedMs: Math.max(0.01, sample.presentationAt - samples[index].presentationAt),
+        animationElapsedMs: Math.max(0.01, sample.at - samples[index].at),
       }));
       const firstMoving = steps.findIndex(step => step.distance > 0.25);
       const movingSteps = firstMoving >= 0 ? steps.slice(firstMoving) : [];
       const stalled = movingSteps.filter(step => step.distance < 0.25).length;
+      const peakIndex = steps.reduce((best, step, index) => (
+        step.distance / step.elapsedMs > (steps[best]?.distance || 0) / (steps[best]?.elapsedMs || 1) ? index : best
+      ), 0);
       return {
         samples: samples.length,
         movingFrames: movingSteps.length,
@@ -638,9 +652,11 @@ async function main() {
         stallRatio: movingSteps.length ? stalled / movingSteps.length : 1,
         maximumStep: movingSteps.length ? Math.max(...movingSteps.map(step => step.distance)) : 0,
         maximumFrameIntervalMs: movingSteps.length ? Math.max(...movingSteps.map(step => step.elapsedMs)) : 0,
+        maximumAnimationFrameIntervalMs: movingSteps.length ? Math.max(...movingSteps.map(step => step.animationElapsedMs)) : 0,
         maximumSpeed: movingSteps.length
           ? Math.max(...movingSteps.map(step => step.distance / step.elapsedMs * 1000))
           : 0,
+        peakSamples: samples.slice(Math.max(0, peakIndex - 1), peakIndex + 3),
       };
     });
     await host.waitForTimeout(180);

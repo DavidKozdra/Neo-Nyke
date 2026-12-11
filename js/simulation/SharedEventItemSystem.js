@@ -12,6 +12,87 @@
   const GENERIC_HEALTH_REGEN_DELAY_SECONDS = 5;
   const GENERIC_HEALTH_REGEN_INTERVAL_SECONDS = 1;
 
+  function scaleCampaignHealingAmount(amount, itemStats = {}, minimum = 0) {
+    return Math.max(Number(minimum || 0), Number(amount || 0) * Math.max(0.05, Number(itemStats.healingMultiplier || 1)));
+  }
+
+  // Health, overflow shielding and Gelleh's heal pulse are one transaction.
+  // Adapters supply their barrier field and the campaign simulation tick, then play
+  // the returned feedback/pulse without applying the heal a second time.
+  function applyCampaignPlayerHealing(player, amount, options = {}) {
+    const result = { healed: 0, overflow: 0, barrierAdded: 0, pulse: null };
+    const heal = Math.max(0, Number(amount || 0));
+    if (!player || heal <= 0) return result;
+    const maxHp = Math.max(1, Number(player.maxHp || 1));
+    const before = Number(player.hp || 0);
+    result.healed = Math.min(Math.max(0, maxHp - before), heal);
+    if (result.healed > 0) player.hp = Math.min(maxHp, before + result.healed);
+    result.overflow = Math.max(0, heal - result.healed);
+    const stats = options.itemStats || player.itemStats || {};
+    const barrierKey = options.barrierKey || 'overhealBarrier';
+    const cap = maxHp * Number(stats.overhealBarrierCapRatio || 0);
+    const ratio = Number(stats.overhealBarrierRatio || 0);
+    const random = typeof options.random === 'function' ? options.random : deterministicRandom;
+    if (result.overflow > 0 && ratio > 0 && cap > 0 && random() < Number(stats.overhealBarrierChance || 0)) {
+      result.barrierAdded = Math.max(0, Math.min(cap - Number(player[barrierKey] || 0), result.overflow * ratio));
+      if (result.barrierAdded > 0) {
+        player[barrierKey] = Math.min(cap, Number(player[barrierKey] || 0) + result.barrierAdded);
+        player.overhealBarrierMax = Math.max(Number(player.overhealBarrierMax || 0), cap);
+        player.overhealBarrierColor = player.overhealBarrierColor || '#9cefff';
+        player.overhealBarrierAge = 0;
+      }
+    }
+    if ((player.characterKey || player.character) === 'gelleh' && result.healed + result.overflow > 0) {
+      const now = Number(options.simulationTick || 0);
+      if (now - Number(player.gellehHealPulseFrame ?? -9999) >= 8) {
+        player.gellehHealPulseFrame = now;
+        result.pulse = { radius: 86, damage: Math.max(2, Math.min(18, heal * 0.45)), knockback: 55 };
+      }
+    }
+    return result;
+  }
+
+  function advanceCampaignOverhealBarrier(player, deltaSeconds, options = {}) {
+    const key = options.barrierKey || 'overhealBarrier';
+    if (!player) return;
+    if (Number(player[key] || 0) <= 0) { player.overhealBarrierAge = 0; return; }
+    const delta = Math.max(0, Number(deltaSeconds || 0));
+    player.overhealBarrierAge = Number(player.overhealBarrierAge || 0) + delta;
+    if (player.overhealBarrierAge > 5) {
+      player[key] = Math.max(0, Number(player[key]) - delta * 20);
+      if (player[key] <= 0) { player.overhealBarrierMax = 0; player.overhealBarrierColor = ''; player.overhealBarrierAge = 0; }
+    }
+  }
+
+  function resolveCampaignThornDrain(player, options = {}) {
+    const stats = options.itemStats || player?.itemStats || {};
+    const base = Number(options.melee ? stats.meleeDrainChance || 0 : stats.drainChance || 0);
+    if (!player || base <= 0) return null;
+    const level = Math.max(1, Number(options.enemyLevel || 1));
+    const chance = Math.max(0, base + Number(options.bonusChance || 0))
+      * (1 - Math.min(0.6, Math.floor(level / 5) * 0.15));
+    const random = typeof options.random === 'function' ? options.random : deterministicRandom;
+    if (chance <= 0 || random() >= chance) return null;
+    const stacks = Math.max(1, Number(options.stacks ?? player.items?.tooth_of_thorn) || 1);
+    player.thornDrainTime = Math.min(2.5, Number(player.thornDrainTime || 0) + 1);
+    player.thornDrainRate = stacks * 1.5;
+    return { heal: scaleCampaignHealingAmount(1, stats, 1) };
+  }
+
+  function advanceCampaignThornDrain(player, deltaSeconds, options = {}) {
+    if (!player || Number(player.thornDrainTime || 0) <= 0 || Number(player.thornDrainRate || 0) <= 0) return [];
+    const delta = Math.min(Number(player.thornDrainTime), Math.max(0, Number(deltaSeconds || 0)));
+    player.thornDrainTime = Math.max(0, Number(player.thornDrainTime) - delta);
+    player.thornDrainAccum = Number(player.thornDrainAccum || 0) + delta;
+    const pulses = [];
+    while (player.thornDrainAccum >= 0.5 - 1e-9) {
+      player.thornDrainAccum = Math.max(0, player.thornDrainAccum - 0.5);
+      pulses.push(scaleCampaignHealingAmount(player.thornDrainRate * 0.5, options.itemStats || player.itemStats, 1));
+    }
+    if (player.thornDrainTime <= 1e-9) { player.thornDrainTime = 0; player.thornDrainRate = 0; }
+    return pulses;
+  }
+
   function resetGenericHealthRegen(player) {
     if (!player) return false;
     player.genericHealthRegenDelay = GENERIC_HEALTH_REGEN_DELAY_SECONDS;
@@ -225,6 +306,44 @@
     return intents;
   }
 
+  function applyCampaignGraveZoneBurst(source, player, zone, options = {}) {
+    const targets = options.targets || [];
+    const random = options.random || deterministicRandom;
+    const randomFx = options.randomFx || deterministicRandom;
+    const baseDamage = () => Math.max(1, Number(options.getBaseDamage?.() || 24));
+    const damage = Math.max(1, Math.round(baseDamage() * 0.4));
+    let damageDealt = 0;
+    // Campaign visits the live enemy list backwards. Authority supplies its
+    // living records and skips corpses retained for network presentation.
+    for (let index = targets.length - 1; index >= 0; index--) {
+      const target = targets[index];
+      if (!target || target === source || target.dead) continue;
+      const radius = Number(zone.radius) + Number(target.radius ?? target.r ?? 0);
+      const dx = Number(target.x) - Number(zone.x), dy = Number(target.y) - Number(zone.y);
+      if (dx * dx + dy * dy > radius * radius) continue;
+      damageDealt += Math.max(0, Number(options.hit?.(target, damage, Math.atan2(dy, dx), 120) || 0));
+      // The freeze roll follows the hit, even when a barrier absorbed it.
+      if (random() < 0.02) options.freeze?.(target, 0.6, 1, 4);
+    }
+    let healed = 0;
+    if (damageDealt > 0 && player && Number(player.hp) < Number(player.maxHp)) {
+      healed = Number(options.heal?.(damageDealt * 0.2, 1) || 0);
+    }
+    // A chained kill may have changed the hero's stats. Resolve debris damage
+    // after burst/healing, matching the campaign's ordering.
+    const rockDamage = Math.max(1, Math.round(baseDamage() * 0.3));
+    for (let index = 0; index < 6; index++) {
+      const angle = index / 6 * Math.PI * 2 + randomFx() * 0.3;
+      const speed = 420 + randomFx() * 120;
+      options.spawn?.({ x: zone.x + Math.cos(angle) * zone.radius * 0.3,
+        y: zone.y + Math.sin(angle) * zone.radius * 0.3,
+        vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+        angle, speed, r: 7, life: 0.6, enemy: false, kind: 'rock',
+        damage: rockDamage, knockback: 180, color: '#c9b3ff', pierceCount: 1 });
+    }
+    return { damageDealt, healed };
+  }
+
   // Sarge's equipped hammer rewards a pair of non-tutorial kills made within
   // one second. Time is an adapter input so campaign seconds and authority
   // ticks share the same rearm/consume transaction.
@@ -357,7 +476,9 @@
   }
 
   return {
-    chargeRequirement, critCharmRequirement, applyCampaignKillCharge, applyCampaignRevive,
+    scaleCampaignHealingAmount, applyCampaignPlayerHealing, advanceCampaignOverhealBarrier,
+    resolveCampaignThornDrain, advanceCampaignThornDrain,
+    chargeRequirement, critCharmRequirement, applyCampaignKillCharge, applyCampaignRevive, applyCampaignGraveZoneBurst,
     resetGenericHealthRegen, advanceGenericHealthRegen,
     applyCampaignInsuranceOnHit, resolveCampaignHemesScarfRetaliation,
     getCampaignHemesScarfPassiveBleedStacks,

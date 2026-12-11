@@ -245,6 +245,70 @@
   const BEAM_RECOIL_ACCEL = 45;           // base backwards push while channelling
   const WIZARD_LAZER_EXTRA_RECOIL = 220;  // wizard's heavy beam shoves much harder
 
+  function getCampaignBeamDuration(moveKey, options = {}) {
+    if (moveKey === 'god_sweep') return 1.45;
+    if (['love_beam', 'turtle_wave', 'holy_eye_beams'].includes(moveKey)) {
+      return Math.max(0.1, Number(MOVE_BASE_STATS[moveKey].duration) + Number(options.durationBonus || 0));
+    }
+    return options.godMode ? 0.72 : 0.58;
+  }
+
+  function resolveCampaignBeamPulse(moveKey, options = {}) {
+    const profile = BEAM_CHANNEL_PROFILES[moveKey] || BEAM_CHANNEL_PROFILES.blood_beam;
+    const baseDamage = moveKey === 'blood_beam' && options.godMode ? 16 : profile.tickDamage;
+    const turtleMultiplier = options.characterKey === 'turtle_boy'
+      ? 1 + Math.max(0, Number(options.turtleLaserSteps || 0)) * 0.15 : 1;
+    return {
+      ...profile,
+      tickDamage: (baseDamage + Number(options.damageBonus || 0)) * Number(options.beamDamageMultiplier || 1) * turtleMultiplier,
+      padding: profile.padding * Number(options.beamWidthMultiplier || 1),
+      critBonus: Number(options.critBonus || 0),
+    };
+  }
+
+  // Keep fractional pulse time across render/authority steps. Resetting a
+  // timer each frame made the same beam deal different damage at 20/60/144 Hz.
+  // Pulses at the exact end boundary belong to the next step, so an expired
+  // channel never gains a final extra hit from floating-point rounding.
+  function advanceCampaignBeamPulseTimer(timer, deltaSeconds, interval) {
+    const delta = Math.max(0, Number(deltaSeconds || 0));
+    const cadence = Math.max(0.02, Number(interval || 0.08));
+    let next = Math.max(0, Number(timer || 0));
+    let pulses = 0;
+    while (next < delta - 1e-9) { pulses++; next += cadence; }
+    return { pulses, timer: Math.max(0, next - delta) };
+  }
+
+  function resolveCampaignBeamStatusProcs(moveKey, random = () => 1) {
+    const procs = [];
+    if (moveKey === 'blood_beam') {
+      if (random() < 0.05) procs.push({ key: 'bleed', stacks: 1, duration: 3.2 });
+      if (random() < 0.08) procs.push({ key: 'dark_drain', stacks: 1, duration: 3.4 });
+    } else if (moveKey === 'thorn_blood_beams') {
+      if (random() < 0.35) procs.push({ key: 'bleed', stacks: 1, duration: 3.6 });
+    } else if (moveKey === 'mooggy_blood_beam') {
+      if (random() < 0.5) procs.push({ key: 'poison', stacks: 2, duration: 5 });
+      if (random() < 0.18) procs.push({ key: 'freeze', seconds: 0.6, stacks: 1, duration: 4 });
+    }
+    return procs;
+  }
+
+  function advanceCampaignTurtleWaveCost(player, timer, deltaSeconds, options = {}) {
+    let remainingTimer = Number(timer || 0) + Math.max(0, Number(deltaSeconds || 0));
+    const drains = [];
+    let exhausted = false;
+    while (remainingTimer >= 1 - 1e-9) {
+      remainingTimer = Math.max(0, remainingTimer - 1);
+      const drain = Math.min(Number(options.costPerSecond ?? 2), Math.max(0, Number(player.hp || 0) - 1));
+      if (drain <= 0) { exhausted = true; break; }
+      player.hp = Math.max(1, Number(player.hp) - drain);
+      if (!options.bossFightActive) player.roomDamageTaken = Number(player.roomDamageTaken || 0) + drain;
+      drains.push(drain);
+      if (player.hp <= 1) { exhausted = true; break; }
+    }
+    return { timer: remainingTimer, drains, exhausted };
+  }
+
   // Advance a channelled beam's angle by one step, exactly like the campaign:
   // god_sweep rotates on its own; everything else turns toward the aim at a
   // weight-scaled rate, taking the short way around the circle.
@@ -450,6 +514,11 @@
     CONTINUOUS_BEAM_MOVES,
     isContinuousBeamMove,
     BEAM_CHANNEL_PROFILES,
+    getCampaignBeamDuration,
+    resolveCampaignBeamPulse,
+    advanceCampaignBeamPulseTimer,
+    resolveCampaignBeamStatusProcs,
+    advanceCampaignTurtleWaveCost,
     BEAM_RECOIL_ACCEL,
     WIZARD_LAZER_EXTRA_RECOIL,
     steerBeamChannelAngle,

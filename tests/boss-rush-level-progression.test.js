@@ -12,7 +12,8 @@ describe('Boss Rush level progression', () => {
     expect(gameState).toContain("Neo.spawnEnemy('knave', safeSpawn.x, safeSpawn.y, false, { level: bossLevel })");
     expect(gameState).toContain('Neo.spawnEnemy(bossType, safeSpawn.x, safeSpawn.y, false, { level: bossLevel })');
     expect(enemies).toContain('options.level !== undefined && Number.isFinite(requestedLevel)');
-    expect(enemies).toContain('if (enemy?.bossRushBoss)');
+    expect(enemies).toContain('getCampaignEnemyProgressionLevel(enemy, {');
+    expect(require('../js/simulation/SharedProgressionSystem').getCampaignEnemyProgressionLevel({ bossRushBoss: true, level: 5 }, { playerLevel: 99, floor: 10 })).toBe(5);
   });
 
   test('Boss Rush nameplates display the authored boss level', () => {

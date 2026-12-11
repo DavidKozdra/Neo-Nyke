@@ -53,5 +53,16 @@
     };
   }
 
-  return { resolveCampaignPlayerDamage };
+  function advanceCampaignPlayerBlock(player, deltaSeconds) {
+    if (!player) return false;
+    player.blockTimer = Math.max(0, Number(player.blockTimer || 0) - Math.max(0, Number(deltaSeconds || 0)));
+    player.blockActive = player.blockTimer > 0;
+    return player.blockActive;
+  }
+
+  function isCampaignPlayerBlocking(player, options = {}) {
+    return !!player?.blockActive && !options.ignoreBlock;
+  }
+
+  return { resolveCampaignPlayerDamage, advanceCampaignPlayerBlock, isCampaignPlayerBlocking };
 });

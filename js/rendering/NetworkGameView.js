@@ -601,6 +601,7 @@
       this.lastFloorNumber = 0;
       this.floorTransitionStartedAt = 0;
       this.seenGameplayEvents = new Set();
+      this.pendingFloorBonusEvents = new Map();
       this.combatEffects = [];
       this.pendingCombatPredictions = [];
       this.pendingMovementPrediction = null;
@@ -1018,6 +1019,7 @@
       this.predictedCombatSequence = 0;
       this.actionAvailabilityByKey.clear();
       this.seenGameplayEvents.clear();
+      this.pendingFloorBonusEvents.clear();
       this.previousSample = null;
       this.currentSample = null;
       this.localPredictedPlayer = null;
@@ -1230,6 +1232,7 @@
       this.lastFloorNumber = 0;
       this.lastTransitionSequence = 0;
       this.seenGameplayEvents.clear();
+      this.pendingFloorBonusEvents.clear();
     }
 
     _predictMovementDuration(player, input, durationMs, tick, floorState = this.currentSample?.state?.floorState) {
@@ -1384,6 +1387,7 @@
       this._advanceLocalPrediction(receivedAt);
       this.previousSample = this.currentSample || { tick: state.tick, receivedAt, state };
       this.currentSample = { tick: state.tick, receivedAt, state };
+      this._consumeGameplayEvents([...this.pendingFloorBonusEvents.values()], state.tick);
       this._syncFloorExitHud(state);
       const authorityPlayer = state.players[snapshot.playerId];
       if (!authorityPlayer) return;
@@ -1610,6 +1614,7 @@
         event.preventDefault();
         this.keyboardLaserHeld = pressed;
         if (pressed && !event.repeat) this._useSlot('laser');
+        else if (!pressed) this._sendInput({ immediate: true, syncHeldSources: false });
         root.NeoSettings?.noteInputMode?.('keyboard');
         return;
       }
@@ -1670,7 +1675,10 @@
 
     _onPointerUp(event) {
       const binding = event.button === 2 ? 'rmb' : event.button === 0 ? 'lmb' : '';
-      if (binding && String(configuredKeyboardBindings().laser).toLowerCase() === binding) this.laserHeld = false;
+      if (binding && String(configuredKeyboardBindings().laser).toLowerCase() === binding) {
+        this.laserHeld = false;
+        this._sendInput({ immediate: true, syncHeldSources: false });
+      }
     }
 
     activateEquipmentSlot(index) {
@@ -1730,7 +1738,8 @@
         const pool = combatSystem.readWeaponChargeState(player, weaponKey);
         if (pool.maxCharges > 1 && pool.charges <= 0
           && this._estimatedAuthorityTick() < Math.min(...pool.timers.map(Number).filter(Number.isFinite), Infinity)) return false;
-      } else if (!weaponKey && meleeMove === 'mooggy_swipe' && combatSystem.readMoveChargeState) {
+        if (pool.maxCharges <= 1 && this._estimatedAuthorityTick() < Number(player.attackCooldownUntilTick || 0)) return false;
+      } else if (!weaponKey && meleeMove && combatSystem.readMoveChargeState) {
         const pool = combatSystem.readMoveChargeState(player, meleeMove);
         if (pool.charges <= 0
           && this._estimatedAuthorityTick() < Math.min(...pool.timers.map(Number).filter(Number.isFinite), Infinity)) return false;
@@ -1743,6 +1752,7 @@
     _localAbilityReady(moveKey) {
       const player = this.currentSample?.state?.players?.[this._sessionPlayerId()] || this.localPredictedPlayer;
       if (!player || player.downed) return false;
+      if (moveContent.MOVE_SLOT_BY_KEY?.[moveKey] === 'laser' && player.beamChannel) return false;
       if (combatSystem.readMoveChargeState) {
         const pool = combatSystem.readMoveChargeState(player, moveKey);
         if (pool.charges <= 0
@@ -1846,6 +1856,9 @@
           // old button-up snapshot and immediately release a tiny version.
           this._sendInput({ additionalButton: heldButton, syncHeldSources: false });
         } else {
+          if (CONTINUOUS_BEAM_MOVES.has(abilityId)) {
+            this._sendInput({ additionalButton: BUTTON_LASER_HELD, syncHeldSources: false });
+          }
           const dashInput = slot === 'dash' ? this._readMovement() : null;
           const dashOptions = dashInput
             ? { dashMoveX: dashInput.moveX, dashMoveY: dashInput.moveY }
@@ -2018,8 +2031,19 @@
       const localPlayerId = this._sessionPlayerId();
       events.forEach(event => {
         if (!event?.eventId || this.seenGameplayEvents.has(event.eventId)) return;
+        // Reliable floor events can precede the new world snapshot. Keep the
+        // bonus until its player has a position on that floor, instead of
+        // consuming it against the old room and losing the reward feedback.
+        if (event.eventType === 'PLAYER_FLOOR_BONUS') {
+          if (!this.currentSample || Number(this.currentSample.tick || 0) < Number(event.data?.tick || 0)) {
+            this.pendingFloorBonusEvents.set(event.eventId, event);
+            if (this.pendingFloorBonusEvents.size > 16) this.pendingFloorBonusEvents.delete(this.pendingFloorBonusEvents.keys().next().value);
+            return;
+          }
+          this.pendingFloorBonusEvents.delete(event.eventId);
+        }
         this.seenGameplayEvents.add(event.eventId);
-        if (this.seenGameplayEvents.size > 512) this.seenGameplayEvents.delete(this.seenGameplayEvents.values().next().value);
+        if (this.seenGameplayEvents.size > 2048) this.seenGameplayEvents.delete(this.seenGameplayEvents.values().next().value);
         runServices.getClientRunServiceIntents?.(event.eventType, event.data || {}, localPlayerId).forEach(intent => {
           if (intent.kind === 'achievement' && intent.name === 'run:won') {
             const state = this.currentSample?.state || {};
@@ -2051,6 +2075,10 @@
           this.neo.pushStatusToast?.({ text: name, label: 'REVIVED', accent: '#72e69c', holdMs: 2400 });
         }
         if (!this._isGameplayEventVisible(event)) return;
+        if (event.eventType === 'PLAYER_DAMAGE_BLOCKED' && event.data?.reason === 'block') {
+          const player = this.currentSample?.state?.players?.[event.data.playerId];
+          if (player) this.neo.spawnParticle?.({ x: player.x, y: player.y - 20, life: 0.3, text: 'BLOCK', c: '#9cefff' });
+        }
         if (event.eventType === 'ACTION_REJECTED' && event.data?.playerId === localPlayerId) {
           this._rejectPredictedCombatEvent(event.data?.predictionId);
           return;
@@ -2515,6 +2543,52 @@
           this.neo.clearGameplayInput?.();
           this._flushNeutralInput();
           this.neo.uiController?.playDialogue?.(lines, { returnState: 'play' });
+        }
+      } else if (event.eventType === 'PLAYER_HEALED') {
+        const color = data.source === 'grave_zone' ? '#c9b3ff' : data.source === 'tooth_of_thorn' ? '#ff8fb4'
+          : data.source === 'dark_drain' ? this.neo.STATUS_STYLES?.dark_drain?.textColor || '#c98dff' : '#9affbd';
+        if (data.source !== 'dark_drain' || Number(data.healedAmount || 0) > 0.2) {
+          this.neo.spawnHealPopup?.(entity.x, entity.y - 22, Number(data.healedAmount || 0), { color });
+        }
+        const now = Date.now();
+        if (data.playerId === this._sessionPlayerId() && now - (this._lastHealSfxAt || 0) >= 2000) {
+          this._lastHealSfxAt = now;
+          this.neo.playSfx?.('heal_player');
+        }
+      } else if (event.eventType === 'ENEMY_HEALED') {
+        this.neo.spawnHealPopup?.(entity.x, entity.y - Number(entity.radius || 18) - 10, Number(data.amount || 0), {
+          color: data.source === 'dark_drain' ? '#c98dff' : '#9affbd', size: 11,
+        });
+      } else if (event.eventType === 'PLAYER_BARRIER_GAINED') {
+        this.neo.spawnHealPopup?.(entity.x, entity.y - 36, Number(data.amount || 0), { color: '#9cefff', size: 12 });
+      } else if (event.eventType === 'PLAYER_HEAL_PULSE') {
+        this.neo.spawnParticle?.({ x: entity.x, y: entity.y, life: 0.25, ring: data.radius, c: '#dfffea' });
+      } else if (event.eventType === 'ITEM_DAMAGE_EFFECT' && data.kind === 'drain') {
+        this.neo.spawnParticle?.({ x: entity.x, y: entity.y - Number(entity.radius || 14) - 14, life: 0.45, text: 'DRAIN', c: '#ff8fb4' });
+      } else if (event.eventType === 'ITEM_DAMAGE_EFFECT' && data.kind === 'freeze') {
+        this.neo.spawnParticle?.({ x: entity.x, y: entity.y - Number(entity.radius || 14) - 18, life: 0.5, text: 'FROZEN', c: '#9fe8ff' });
+      } else if (event.eventType === 'ITEM_KILL_EFFECT' && data.kind === 'grave_zone') {
+        this.neo.ringBurst?.(data.x, data.y, data.radius, '#c9b3ff', 0.45);
+      } else if (event.eventType === 'PLAYER_HEALTH_SPENT') {
+        this.neo.spawnDamagePopup?.(entity.x, entity.y - 18, Number(data.amount || 0), { color: '#74f5ff', size: 14 });
+        this.neo.spawnParticle?.({ x: entity.x, y: entity.y - 30, life: 0.42, text: `-${data.amount} HP`, c: '#74f5ff' });
+      } else if (event.eventType === 'PLAYER_CHANNEL_EXHAUSTED') {
+        this.neo.spawnParticle?.({ x: entity.x, y: entity.y - 20, life: 0.55, text: 'WAVE ENDED', c: '#ff8b98' });
+      } else if (event.eventType === 'PLAYER_FLOOR_BONUS' && data.kind === 'turtle_laser') {
+        this.neo.spawnParticle?.({ x: entity.x, y: entity.y - 28, life: 1.1, text: 'LASER +', c: '#7fe0ff' });
+        this.neo.ringBurst?.(entity.x, entity.y, 40, '#7fe0ff', 0.5);
+        this.neo.playSfx?.('item_collect');
+      } else if (event.eventType === 'ENEMY_HIT' && data.statusTick) {
+        const style = this.neo.STATUS_STYLES?.[data.attackKind] || { textColor: '#ffffff', color: '#ffffff' };
+        this.neo.spawnDamagePopup?.(entity.x, entity.y - 10, Number(data.damage || 0), {
+          color: style.textColor, size: data.crit ? 18 : 15, crit: !!data.crit,
+        });
+        this.neo.spawnParticle?.({ x: entity.x, y: entity.y, life: 0.25, c: style.color });
+        if (data.crit) this.neo.spawnParticle?.({ x: entity.x, y: entity.y - Number(entity.radius || 18) - 14,
+          life: 0.38, text: 'BLEED CRIT', c: style.textColor });
+        if (data.attackKind === 'bleed') {
+          const actor = this.presentationEnemyActors.get(String(data.enemyId)) || { ...entity, r: entity.radius };
+          this.neo.spawnBleedSpray?.(actor, data.stacks, 0.7);
         }
       } else if (event.eventType === 'ENEMY_HIT' || event.eventType === 'PLAYER_HIT') {
         const color = event.eventType === 'PLAYER_HIT' ? '#ff6b75'
@@ -3040,6 +3114,13 @@
       this.lastLocalPredictionInput = { ...input };
       if (shouldTransmit) {
         try {
+          const beamMove = this.localPredictedPlayer?.equippedMoves?.laser;
+          if ((previous?.buttons & BUTTON_LASER_HELD) && !(input.buttons & BUTTON_LASER_HELD)
+            && CONTINUOUS_BEAM_MOVES.has(beamMove)) {
+            // Input snapshots may replace a complete press/release between
+            // authority ticks. Preserve this edge in the ordered action stream.
+            this.session.sendAction('ABILITY_RELEASE', this.aimDirection, { abilityId: beamMove });
+          }
           const inputSequence = this.session.sendInput(input);
           if (transmittedMovementChanged) this.lastMovementInputSequence = inputSequence;
 
@@ -3466,6 +3547,8 @@
           weaponBeamTick: Math.max(0, Number(player.weaponBeamChannel?.nextTick || serverTick) - serverTick) / 20,
           stun: Math.max(0, Number(player.stunnedUntilTick || 0) - serverTick) / 20,
           inv: serverTick < Number(player.invulnerableUntilTick || 0) ? 1 : 0,
+          blockActive: !!player.blockActive,
+          blockTimer: Math.max(0, Number(player.blockTimer || 0)),
           swing: swingRemaining,
           swingA: Number(player.aimDirection || 0),
           swingFacing: Math.cos(Number(player.aimDirection || 0)) < 0 ? -1 : 1,
@@ -3501,7 +3584,8 @@
           princessFlightTime: Math.max(0, Number(player.statusUntilTick?.flying_unhitable || 0) - serverTick) / 20,
           mooggyZoomiesTime: Math.max(0, Number(player.statusUntilTick?.mooggy_zoomies || 0) - serverTick) / 20,
           overhealBarrier: Number(player.barrier || 0),
-          overhealBarrierMax: Math.max(Number(player.barrier || 0), Number(player.maxHp || 100) * 0.4),
+          overhealBarrierMax: Math.max(Number(player.barrier || 0), Number(player.overhealBarrierMax || Number(player.maxHp || 100) * 0.4)),
+          overhealBarrierColor: player.overhealBarrierColor || '',
           networkDowned: !!player.downed,
         });
         this.presentationPlayerActors.set(player.id, actor);

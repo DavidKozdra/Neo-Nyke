@@ -4,16 +4,18 @@
 // Sustained real combat on a fixed-rate virtual link. Unlike the CPU/traffic
 // profiler, never drain the network between simulation ticks: events, snapshots
 // and ACKs must compete for the configured capacity throughout the fight.
-const { createRoom, prepareCombatWorkload, verifyRoom, percentile } = require('./profile-multiplayer-bottlenecks');
+const { createRoom, prepareCombatWorkload, prepareBeamWorkload, prepareZoneWorkload, sendRoomInputs, verifyRoom, percentile } = require('./profile-multiplayer-bottlenecks');
 
 function summary(values) {
   return { count: values.length, p95: Number(percentile(values, 0.95).toFixed(1)),
     max: Number((values.length ? Math.max(...values) : 0).toFixed(1)) };
 }
 
-async function runCombatLink({ bytesPerSecond, ticks = 600 }) {
+async function runCombatLink({ bytesPerSecond, ticks = 600, beams = false, zones = false }) {
   const room = await createRoom(0, 4, { bytesPerSecond });
-  prepareCombatWorkload(room);
+  if (zones) prepareZoneWorkload(room);
+  else if (beams) prepareBeamWorkload(room);
+  else prepareCombatWorkload(room);
   room.authority.sendFullCorrection();
   room.clock.runAll();
   const startedAt = room.clock.now();
@@ -44,11 +46,7 @@ async function runCombatLink({ bytesPerSecond, ticks = 600 }) {
     peer.lastAt = now;
   }));
   for (let tick = 0; tick < ticks; tick++) {
-    room.clients.forEach((client, index) => {
-      const angle = (tick * 0.15 + index * Math.PI / 2) % (Math.PI * 2);
-      client.sendInput({ moveX: Math.cos(angle), moveY: Math.sin(angle), aimDirection: angle, buttons: 0 });
-      if (tick % 6 === 0) client.sendAction('ATTACK', angle);
-    });
+    sendRoomInputs(room, tick);
     room.authority.step(1);
     room.clock.advanceBy(50);
   }
@@ -64,7 +62,8 @@ async function runCombatLink({ bytesPerSecond, ticks = 600 }) {
   verifyRoom(room, firstTick + ticks);
   const eventsComplete = receivedEvents.every(events => [...expectedEvents].every(([id, data]) => events.get(id) === data));
   const slo = {
-    exercisedCombat: room.combat.attacks >= ticks / 2,
+    exercisedCombat: zones ? room.combat.zoneCasts >= ticks / 100 && room.combat.zoneHits >= ticks && room.combat.zoneHeals >= ticks / 5
+      : beams ? room.combat.beamCasts >= ticks / 20 && room.combat.beamHits >= ticks / 2 : room.combat.attacks >= ticks / 2,
     everyPeerReceivesUpdates: results.every(peer => peer.snapshotAgeMs.count >= seconds * 2),
     snapshotAgeP95Under350Ms: results.every(peer => peer.snapshotAgeMs.p95 < 350),
     snapshotGapMaxUnder1000Ms: results.every(peer => peer.snapshotGapMs.max < 1000),
@@ -75,13 +74,17 @@ async function runCombatLink({ bytesPerSecond, ticks = 600 }) {
     converged: true,
   };
   return { bytesPerSecond, players: 4, seconds, acceptedAttacks: room.combat.attacks,
+    ...(beams ? { acceptedBeamCasts: room.combat.beamCasts, beamHits: room.combat.beamHits } : {}),
+    ...(zones ? { acceptedZoneCasts: room.combat.zoneCasts, zoneHits: room.combat.zoneHits, zoneHeals: room.combat.zoneHeals } : {}),
     publicEvents: expectedEvents.size, queueDelayMs: Number(queueDelayMs.toFixed(1)), peers: results, slo };
 }
 
 async function main() {
   const scenarios = [];
-  for (const bytesPerSecond of [125_000, 31_250]) scenarios.push(await runCombatLink({ bytesPerSecond }));
-  console.log(JSON.stringify({ workload: '24 live enemies, four P90 players, 110ms RTT, 40ms jitter range, 3% unreliable loss', scenarios }, null, 2));
+  const beams = process.argv.includes('--beams');
+  const zones = process.argv.includes('--zones');
+  for (const bytesPerSecond of [125_000, 31_250]) scenarios.push(await runCombatLink({ bytesPerSecond, beams, zones }));
+  console.log(JSON.stringify({ workload: `24 live enemies, four ${zones ? 'overlapping-healing-zone' : beams ? 'held-beam' : 'P90'} players, 110ms RTT, 40ms jitter range, 3% unreliable loss`, scenarios }, null, 2));
   if (process.argv.includes('--enforce') && scenarios.some(scenario => Object.values(scenario.slo).includes(false))) process.exitCode = 1;
 }
 

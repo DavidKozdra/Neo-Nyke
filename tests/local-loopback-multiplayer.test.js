@@ -68,18 +68,18 @@ describe('LocalLoopbackTransport', () => {
       if (message.type === 'GAMEPLAY_EVENTS') batches.push(message.payload.events);
     });
     const data = index => ({ index, nested: { positions: [1.25, null, '🗡️'] } });
-    for (let index = 0; index < 65; index++) authority._queueGameplayEvent('BATCH_PROBE', data(index));
+    for (let index = 0; index < 257; index++) authority._queueGameplayEvent('BATCH_PROBE', data(index));
     authority._queueGameplayEvent('ACTION_REJECTED', { playerId: clientA.playerId, reason: 'test-private' });
-    for (let index = 65; index < 68; index++) authority._queueGameplayEvent('BATCH_PROBE', data(index));
+    for (let index = 257; index < 260; index++) authority._queueGameplayEvent('BATCH_PROBE', data(index));
     authority._flushGameplayEvents();
     clock.runAll();
-    expect(batches.map(batch => batch.length)).toEqual([64, 64, 3, 3]);
-    expect(clientA.gameplayEvents).toHaveLength(69);
-    expect(clientA.gameplayEvents[65].eventType).toBe('ACTION_REJECTED');
-    expect(clientB.gameplayEvents).toHaveLength(68);
+    expect(batches.map(batch => batch.length)).toEqual([256, 256, 3, 3]);
+    expect(clientA.gameplayEvents).toHaveLength(261);
+    expect(clientA.gameplayEvents[257].eventType).toBe('ACTION_REJECTED');
+    expect(clientB.gameplayEvents).toHaveLength(260);
     expect(clientA.gameplayEvents.filter(event => event.eventType !== 'ACTION_REJECTED')).toEqual(clientB.gameplayEvents);
     clientB.gameplayEvents.forEach((event, index) => expect(event.data).toEqual({ ...data(index), tick: 0 }));
-    expect(new Set(clientA.gameplayEvents.map(event => event.eventId)).size).toBe(69);
+    expect(new Set(clientA.gameplayEvents.map(event => event.eventId)).size).toBe(261);
   });
 
   test('splits large event batches at the byte limit and bounds diagnostic message history', async () => {
@@ -97,6 +97,20 @@ describe('LocalLoopbackTransport', () => {
     }
     expect(clientA.receivedTypes).toHaveLength(512);
     expect(clientA.errors).toEqual([]);
+  });
+
+  test('retains a complete dense combat tick and bounds the eventual event history', async () => {
+    const { clock, authority, clientA } = await createRunningHarness({ duplicateMessageRate: 0 });
+    clientA.gameplayEvents = [];
+    for (let tick = 0; tick < 6; tick++) {
+      for (let index = 0; index < 200; index++) authority._queueGameplayEvent('DENSE_PROBE', { index: tick * 200 + index });
+      authority._flushGameplayEvents();
+      clock.runAll();
+      expect(clientA.gameplayEvents.slice(-200).map(event => event.data.index))
+        .toEqual(Array.from({ length: 200 }, (_unused, index) => tick * 200 + index));
+    }
+    expect(clientA.gameplayEvents).toHaveLength(1024);
+    expect(clientA.gameplayEvents[0].data.index).toBe(176);
   });
 
   test('preserves reliable order under jitter and simulates duplication', async () => {
@@ -1097,6 +1111,9 @@ describe('protocol-driven local multiplayer session', () => {
     // Keep two authoritative attacks sufficient as party-size HP changes.
     enemy.maxHealth = 40;
     enemy.health = 40;
+    // The fixture moved the target after the admission snapshot. Keep this
+    // death/drop contract independent of historical hit validation and proc RNG.
+    authority.recentStateByTick.clear();
 
     clientA.sendAction('ATTACK', 0);
     clock.runAll();
@@ -1515,14 +1532,14 @@ describe('protocol-driven local multiplayer session', () => {
     expect(clientA.runEnd).toBeNull();
   });
 
-  test('rejects a client from before compressed authority frames', async () => {
-    expect(LOCAL_BUILD_VERSION).toBe('1.0.0-campaign-parity-v42');
+  test('rejects a client from before status drain and complete Grave Zone outcomes', async () => {
+    expect(LOCAL_BUILD_VERSION).toBe('1.0.0-campaign-parity-v47');
     const clock = new VirtualNetworkClock();
     const network = new LocalLoopbackNetwork({ clock });
     const authority = new LocalMultiplayerAuthority({ transport: transport(network, 'authority', 'Authority') });
     const client = new LocalMultiplayerClient({
       transport: transport(network, 'old-client', 'Old Client'),
-      buildVersion: '1.0.0-campaign-parity-v41',
+      buildVersion: '1.0.0-campaign-parity-v46',
     });
     await authority.start();
     await client.connect('neo-local-room');
@@ -1534,12 +1551,12 @@ describe('protocol-driven local multiplayer session', () => {
     expect(client.errors).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'VERSION_MISMATCH' })]));
   });
 
-  test('rejects a current-schema client from an authority using the prior snapshot schema', async () => {
+  test('rejects a current client from an authority using the prior combat rules', async () => {
     const clock = new VirtualNetworkClock();
     const network = new LocalLoopbackNetwork({ clock });
     const authority = new LocalMultiplayerAuthority({
       transport: transport(network, 'old-authority', 'Old Authority'),
-      buildVersion: '1.0.0-campaign-parity-v41',
+      buildVersion: '1.0.0-campaign-parity-v46',
     });
     const client = new LocalMultiplayerClient({
       transport: transport(network, 'current-client', 'Current Client'),
@@ -1552,5 +1569,48 @@ describe('protocol-driven local multiplayer session', () => {
     expect(client.receivedTypes).not.toContain('SERVER_HELLO');
     expect(client.receivedTypes).not.toContain('JOIN_ACCEPTED');
     expect(client.errors).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'VERSION_MISMATCH' })]));
+  });
+});
+
+describe('reliable continuous-beam release', () => {
+  test.each([0, 1])('a sub-tick tap ends even when replaceable input loss is %s', unreliablePacketLoss => {
+    return createRunningHarness({ unreliablePacketLoss, jitterMs: 0, duplicateMessageRate: 0 }).then(({ authority, clientA, clock }) => {
+      const player = authority.simulation.state.players[clientA.playerId];
+      player.equippedMoves.laser = 'blood_beam';
+      player.moveStackOverrides = { blood_beam: 2 };
+      clientA.sendInput({ buttons: 1 });
+      clientA.sendAbility('blood_beam', 0);
+      clientA.sendAction('ABILITY_RELEASE', 0, { abilityId: 'blood_beam' });
+      clientA.sendInput({ buttons: 0 });
+      clock.runAll();
+      authority.step(1);
+      expect(player.beamChannel).toBeNull();
+      expect(player.moveChargeState.blood_beam.charges).toBe(1);
+      expect(player.moveChargeState.blood_beam.timers).toHaveLength(1);
+      // Another cast after that release remains live even in the same batch.
+      clientA.sendAbility('blood_beam', 0);
+      clock.runAll();
+      authority.step(1);
+      expect(player.beamChannel?.moveKey).toBe('blood_beam');
+    });
+  });
+
+  test('queued cast/release/cast preserves action order and cannot release another player', async () => {
+    const { authority, clientA, clientB, clock } = await createRunningHarness({ unreliablePacketLoss: 1, jitterMs: 0, duplicateMessageRate: 0 });
+    for (const player of Object.values(authority.simulation.state.players)) {
+      player.equippedMoves.laser = 'blood_beam';
+      player.moveStackOverrides = { blood_beam: 2 };
+    }
+    clientA.sendAbility('blood_beam', 0);
+    clientA.sendAction('ABILITY_RELEASE', 0, { abilityId: 'blood_beam' });
+    clientA.sendAbility('blood_beam', 0);
+    clientB.sendAbility('blood_beam', 0);
+    clock.runAll(); authority.step(1);
+    expect(authority.simulation.state.players[clientA.playerId].beamChannel).toBeTruthy();
+    expect(authority.simulation.state.players[clientB.playerId].beamChannel).toBeTruthy();
+    clientA.sendAction('ABILITY_RELEASE', 0, { abilityId: 'blood_beam' });
+    clock.runAll(); authority.step(1);
+    expect(authority.simulation.state.players[clientA.playerId].beamChannel).toBeNull();
+    expect(authority.simulation.state.players[clientB.playerId].beamChannel).toBeTruthy();
   });
 });

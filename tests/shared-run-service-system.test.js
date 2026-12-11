@@ -22,6 +22,21 @@ describe('SharedRunServiceSystem', () => {
     ]));
   });
 
+  test('combat progress survives serialization without turning feedback or coin drops into immediate saves', () => {
+    const state = new GameState({ status: 'running', players: { p1: { id: 'p1' } } });
+    for (const type of ['PLAYER_ATTACKED', 'PLAYER_WEAPON_PROJECTILE_SPAWNED', 'ABILITY_ENTITY_PULSED',
+      'ENEMY_DEFEATED', 'ITEM_DAMAGE_EFFECT', 'FUTURE_COMBAT_FEEDBACK']) {
+      expect(applyAuthorityRunEvent(state, type, { playerId: 'p1' }).persistentEvent).toBe(false);
+    }
+    expect(applyAuthorityRunEvent(state, 'PICKUP_COLLECTED', { playerId: 'p1', pickupType: 'coin', amount: 5 }).persistentEvent).toBe(false);
+    const restored = GameState.deserialize(state.serialize());
+    expect(restored.runServices.saveRevision).toBe(0);
+    expect(restored.runServices.achievementsByPlayer.p1.enemyKills).toBe(1);
+    for (const type of ['SHOP_PURCHASED', 'FORGE_COMMITTED', 'PLAYER_DOWNED', 'PLAYER_REVIVED', 'RUN_ENDED']) {
+      expect(applyAuthorityRunEvent(restored, type, { playerId: 'p1' }).persistentEvent).toBe(true);
+    }
+  });
+
   test('maps successful Reliquary choices to achievement progress for the acting player', () => {
     expect(getClientRunServiceIntents('SPECIAL_ROOM_CHOICE_APPLIED', {
       playerId: 'p1',
@@ -38,4 +53,19 @@ describe('SharedRunServiceSystem', () => {
       choiceId: 'distill',
     }, 'p1')).toEqual([]);
   });
+});
+
+test('frequent healing feedback does not force a persistence write for every combat pulse', () => {
+  const { applyAuthorityRunEvent, getClientRunServiceIntents } = require('../js/simulation/SharedRunServiceSystem');
+  const state = { tick: 50 };
+  for (const [type, data] of [
+    ['PLAYER_HEALED', { playerId: 'p1', healedAmount: 1 }],
+    ['ITEM_DAMAGE_EFFECT', { playerId: 'p1', kind: 'drain' }],
+    ['PLAYER_BARRIER_GAINED', { playerId: 'p1', amount: 0.35 }],
+    ['PLAYER_HEAL_PULSE', { playerId: 'p1', radius: 86 }],
+    ['PLAYER_HEALTH_SPENT', { playerId: 'p1', amount: 2 }],
+  ]) expect(applyAuthorityRunEvent(state, type, data).persistentEvent).toBe(false);
+  expect(state.runServices.saveRevision).toBe(0);
+  expect(getClientRunServiceIntents('PLAYER_HEALED', { playerId: 'p1', healedAmount: 1 }, 'p1'))
+    .toEqual([{ kind: 'achievement', name: 'heal:applied', data: { amount: 1 } }]);
 });

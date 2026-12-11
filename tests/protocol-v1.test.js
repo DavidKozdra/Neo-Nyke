@@ -17,7 +17,8 @@ describe('gameplay protocol v1 runtime validation', () => {
     expect(validateEnvelope(message, { direction: AUTHORITY_TO_CLIENT }).ok).toBe(true);
     expect(validateEnvelope(message, { direction: CLIENT_TO_AUTHORITY }).ok).toBe(false);
     expect(() => createEnvelope('GAMEPLAY_EVENTS', 2, 20, { events: [] })).toThrow();
-    expect(() => createEnvelope('GAMEPLAY_EVENTS', 2, 20, { events: Array(65).fill(payload.events[0]) })).toThrow();
+    expect(() => createEnvelope('GAMEPLAY_EVENTS', 2, 20, { events: Array(256).fill(payload.events[0]) })).not.toThrow();
+    expect(() => createEnvelope('GAMEPLAY_EVENTS', 2, 20, { events: Array(257).fill(payload.events[0]) })).toThrow();
     for (const event of [null, {}, { ...payload.events[0], data: [] }, { ...payload.events[0], injected: true }]) {
       expect(validateEnvelope({ ...message, payload: { events: [event] } }).ok).toBe(false);
     }

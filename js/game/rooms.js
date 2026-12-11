@@ -99,8 +99,7 @@
     // Turtle Boy's signature: a free laser tier every 3 floors descended. Keyed
     // to floorsEntered (not `floor`, which resets each loop) so looping keeps
     // paying it out, and granted here so every descent counts.
-    if (Neo.player?.character === 'turtle_boy' && Neo.floorsEntered > 1 && Neo.floorsEntered % 3 === 0) {
-      Neo.player.turtleLaserSteps = Number(Neo.player.turtleLaserSteps || 0) + 1;
+    if (globalThis.NeoNyke.simulation.grantCampaignFloorCharacterBonus(Neo.player, Neo.floorsEntered)) {
       Neo.spawnParticle?.({ x: Neo.START_X, y: Neo.START_Y - 28, life: 1.1, text: 'LASER +', c: '#7fe0ff' });
       Neo.ringBurst?.(Neo.START_X, Neo.START_Y, 40, '#7fe0ff', 0.5);
       Neo.playSfx?.('item_collect');
@@ -1430,8 +1429,7 @@
     }
     Neo.player.cowardsWayTime = Math.max(0, Number(Neo.player.cowardsWayTime || 0) - step);
     Neo.player.princessFlightTime = Math.max(0, Number(Neo.player.princessFlightTime || 0) - step);
-    Neo.player.blockTimer = Math.max(0, Number(Neo.player.blockTimer || 0) - step);
-    Neo.player.blockActive = Neo.player.blockTimer > 0;
+    globalThis.NeoNyke.simulation.advanceCampaignPlayerBlock(Neo.player, step);
     if (Neo.player.princessFlightTime <= 0 && Neo.loveBeamCasting) {
       Neo.loveBeamCasting = false;
     }

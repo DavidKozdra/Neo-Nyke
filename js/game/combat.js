@@ -499,7 +499,7 @@
     const raw = Neo.WEAPON_DEFS[weaponKey]?.baseCooldown;
     const base = raw === 'melee' ? Neo.ATTACKS.melee.baseCooldown : (raw ?? DEFAULT_WEAPON_COOLDOWN);
     const bonus = Neo.getAnvilWeaponBonus(weaponKey, 'cooldown');
-    return Math.max(base * 0.5, base + bonus);
+    return globalThis.NeoNyke.content.resolveCampaignPrimaryCooldown({ baseCooldown: base, cooldownBonus: bonus });
   }
 
   // Max charges = static base, raised by Extra Battery picks on the weapon
@@ -800,7 +800,7 @@
     }
     if (weaponKey === 'shield_bash') {
       fireWeaponSweep(wDmg(weaponKey), wRng(weaponKey), 1.35, wKnk(weaponKey), '#9cefff');
-      Neo.player.blockTimer = Math.max(Number(Neo.player.blockTimer || 0), 0.22);
+      globalThis.NeoNyke.content.grantCampaignWeaponBlock(Neo.player, weaponKey);
       Neo.player.weaponCooldown = wCd(weaponKey) / attackSpeed;
       return true;
     }
@@ -988,14 +988,8 @@
   function updateWeaponSystems(dt) {
     Neo.player.weaponCooldown = Math.max(0, Number(Neo.player.weaponCooldown || 0) - dt);
     tickWeaponCharges(dt);
-    if (Neo.player.blockTimer > 0) {
-      Neo.player.blockTimer = Math.max(0, Neo.player.blockTimer - dt);
-      Neo.player.blockActive = Neo.player.blockTimer > 0;
-      if (Neo.player.blockActive && Neo.nextRandom('fx') < 0.25) {
-        Neo.spawnParticle({ x: Neo.player.x + Neo.rand(18, -18, 'fx'), y: Neo.player.y + Neo.rand(18, -18, 'fx'), life: 0.2, c: '#9cefff' });
-      }
-    } else {
-      Neo.player.blockActive = false;
+    if (globalThis.NeoNyke.simulation.advanceCampaignPlayerBlock(Neo.player, dt) && Neo.nextRandom('fx') < 0.25) {
+      Neo.spawnParticle({ x: Neo.player.x + Neo.rand(18, -18, 'fx'), y: Neo.player.y + Neo.rand(18, -18, 'fx'), life: 0.2, c: '#9cefff' });
     }
 
     const equippedWeapon = getEquippedWeapon();
@@ -1613,18 +1607,15 @@
 
   function tickTurtleWaveHpDrain(dt) {
     if (Neo.laserMode !== 'turtle_wave') return false;
-    Neo.turtleWaveHpTimer += dt;
-    while (Neo.turtleWaveHpTimer >= 1) {
-      Neo.turtleWaveHpTimer -= 1;
-      const drain = Math.min(Neo.TURTLE_WAVE_HP_PER_SECOND, Math.max(0, Neo.player.hp - 1));
-      if (drain <= 0) return endTurtleWave();
-      Neo.player.hp = Math.max(1, Neo.player.hp - drain);
-      if (!Neo.isBossFightActive()) Neo.player.roomDamageTaken = (Neo.player.roomDamageTaken || 0) + drain;
+    const result = globalThis.NeoNyke.content.advanceCampaignTurtleWaveCost(Neo.player, Neo.turtleWaveHpTimer, dt, {
+      costPerSecond: Neo.TURTLE_WAVE_HP_PER_SECOND, bossFightActive: Neo.isBossFightActive(),
+    });
+    Neo.turtleWaveHpTimer = result.timer;
+    result.drains.forEach(drain => {
       Neo.spawnDamagePopup(Neo.player.x, Neo.player.y - 18, drain, { color: '#74f5ff', size: 14 });
       Neo.spawnParticle({ x: Neo.player.x, y: Neo.player.y - 30, life: 0.42, text: `-${drain} HP`, c: '#74f5ff' });
-      if (Neo.player.hp <= 1) return endTurtleWave();
-    }
-    return false;
+    });
+    return result.exhausted ? endTurtleWave() : false;
   }
 
   const BEAM_STRUGGLE_DURATION = 3;
@@ -1883,9 +1874,9 @@
   function updatePlayerLaser(dt) {
     if (!Neo.laserActive) return;
     if (updateBeamStruggle(dt)) return;
-    Neo.laserTime -= dt;
-    Neo.laserTick -= dt;
-    if (tickTurtleWaveHpDrain(dt)) {
+    const activeDelta = Math.min(Math.max(0, Neo.laserTime), Math.max(0, dt));
+    Neo.laserTime = Math.max(0, Neo.laserTime - dt);
+    if (tickTurtleWaveHpDrain(activeDelta)) {
       endActiveLaser();
       return;
     }
@@ -1893,73 +1884,39 @@
     const itemStats = Neo.getItemStats();
     const loveBeamActive = Neo.loveBeamCasting && move === 'love_beam';
     const weight = Math.max(0, Number(itemStats.laserWeightMultiplier ?? 1));
-    if (Neo.laserMode !== 'god_sweep') {
-      const targetAngle = Neo.angleToMouse();
-      const baseTurnRate = 3.5;
-      const turnRate = weight > 0 ? baseTurnRate / weight : baseTurnRate * 100;
-      const maxStep = turnRate * dt;
-      let delta = targetAngle - Neo.laserAngle;
-      while (delta > Math.PI) delta -= Math.PI * 2;
-      while (delta < -Math.PI) delta += Math.PI * 2;
-      const step = Math.max(-maxStep, Math.min(maxStep, delta));
-      Neo.laserAngle += step;
-    }
+    Neo.laserAngle = globalThis.NeoNyke.content.steerBeamChannelAngle(move, Neo.laserAngle, Neo.angleToMouse(), activeDelta, {
+      sweepDirection: Math.sign(Neo.laserSweepSpeed || 1), laserWeightMultiplier: weight,
+    });
     const angle = Neo.laserAngle;
     // Wizard Lazer is a heavy beam: big extra recoil kick on top of the normal
     // weight-based push so the thick purple beam shoves the caster back hard.
     const wizardLazerActive = move === 'wizard_lazer';
     const recoilAccel = (45 * weight) + (wizardLazerActive ? 220 : 0);
     if (recoilAccel > 0) {
-      Neo.player.vx -= Math.cos(angle) * recoilAccel * dt;
-      Neo.player.vy -= Math.sin(angle) * recoilAccel * dt;
+      Neo.player.vx -= Math.cos(angle) * recoilAccel * activeDelta;
+      Neo.player.vy -= Math.sin(angle) * recoilAccel * activeDelta;
     }
-    if (Neo.laserTick <= 0) {
-      if (Neo.laserMode === 'god_sweep') Neo.laserAngle += Neo.laserSweepSpeed * 0.05;
-      Neo.laserTick = Neo.laserMode === 'god_sweep' ? 0.05 : Neo.laserMode === 'turtle_wave' ? 0.08 : loveBeamActive ? 0.06 : Neo.ATTACKS.laser.tick;
+    const pulse = globalThis.NeoNyke.content.resolveCampaignBeamPulse(move, {
+      godMode: Neo.godTimer > 0, damageBonus: Neo.getAnvilMoveBonus(move, 'damage'),
+      critBonus: Neo.getAnvilMoveBonus(move, 'critChance'), characterKey: Neo.player.character,
+      turtleLaserSteps: Neo.player.turtleLaserSteps,
+      beamDamageMultiplier: itemStats.beamDamageMultiplier, beamWidthMultiplier: itemStats.beamWidthMultiplier,
+    });
+    const schedule = globalThis.NeoNyke.content.advanceCampaignBeamPulseTimer(Neo.laserTick, activeDelta, pulse.tickInterval);
+    Neo.laserTick = schedule.timer;
+    for (let pulseIndex = 0; pulseIndex < schedule.pulses; pulseIndex++) {
       // This damage block only runs on beam ticks, so hazard shove scales by the
       // tick interval rather than the frame delta.
-      const beamTickInterval = Neo.laserTick;
+      const beamTickInterval = pulse.tickInterval;
       const mooggyBeamActive = move === 'mooggy_blood_beam';
       const wizardBeamActive = wizardLazerActive;
       const thornBeamsActive = Neo.laserMode === 'thorn_blood_beams';
       const holyEyeBeamsActive = Neo.laserMode === 'holy_eye_beams';
-      const range = Neo.getPlayerBeamRange(Neo.laserMode, move);
-      // Wizard Lazer is visually and mechanically thick; Mooggy's blood beam is a
-      // touch wider than a standard beam too.
-      const widthBonus = wizardBeamActive ? 16 : mooggyBeamActive ? 6 : 0;
-      const radiusPadding = ((Neo.laserMode === 'turtle_wave' ? 14 : 6) + widthBonus)
-        * Number(itemStats.beamWidthMultiplier || 1);
-      const baseBeamDamage = Neo.laserMode === 'god_sweep'
-        ? 12
-        : Neo.laserMode === 'turtle_wave'
-          ? 34
-          : loveBeamActive
-            ? 13.3
-            : wizardBeamActive
-              ? 30
-              : mooggyBeamActive
-                ? 12
-                : thornBeamsActive
-                  ? 8
-                  : holyEyeBeamsActive
-                    ? Neo.MOVE_BASE_STATS.holy_eye_beams.damage
-                    : Neo.godTimer > 0
-                      ? 16
-                      : Neo.ATTACKS.laser.damage;
-      const anvilBeamBonus = Neo.getAnvilMoveBonus(move, 'damage');
-      // Turtle Boy earns a free laser tier every 3 floors (see grantTurtleLaserStep):
-      // each step adds +15% beam damage, stacking for the whole run.
-      const turtleLaserMult = Neo.player?.character === 'turtle_boy'
-        ? 1 + Math.max(0, Number(Neo.player.turtleLaserSteps || 0)) * 0.15
-        : 1;
-      const beamDamage = (baseBeamDamage + anvilBeamBonus) * (itemStats.beamDamageMultiplier || 1) * turtleLaserMult;
-      const anvilCritBonus = Neo.getAnvilMoveBonus(move, 'critChance');
-      const beamKnockback = Neo.laserMode === 'god_sweep' ? 120
-        : Neo.laserMode === 'turtle_wave' ? 155
-        : loveBeamActive ? 52
-        : wizardBeamActive ? 150
-        : holyEyeBeamsActive ? 70
-        : 60;
+      const range = pulse.range;
+      const radiusPadding = pulse.padding;
+      const beamDamage = pulse.tickDamage;
+      const anvilCritBonus = pulse.critBonus;
+      const beamKnockback = pulse.knockback;
       const beamColor = loveBeamActive ? '#ff9ed6'
         : wizardBeamActive ? '#a64bff'
         : mooggyBeamActive ? '#ff2f57'
@@ -1972,7 +1929,6 @@
         : holyEyeBeamsActive ? '#ffe08a'
         : '#d890ff';
       const hitOptions = anvilCritBonus > 0 ? { critBonus: anvilCritBonus, beamFx: true } : { beamFx: true };
-      const bloodBeamActive = move === 'blood_beam';
       let loveBeamHits = 0;
       let holyEyeBeamHits = 0;
       // Build the set of beam paths to apply this tick. Thorn's Infinite Blood
@@ -2010,15 +1966,12 @@
           chainBeamHit(enemy, beamDamage, hitSegment.angle, beamChainColor);
           if (loveBeamActive) loveBeamHits += 1;
           if (holyEyeBeamsActive) holyEyeBeamHits += 1;
-          if (bloodBeamActive && Neo.rng() < 0.05) applyBleed(enemy, 1, 3.2);
-          if (bloodBeamActive && Neo.rng() < 0.08) applyDarkDrain(enemy, 1, 3.4);
-          // Thorn's beams bleed hard — that's their whole identity.
-          if (thornBeamsActive && Neo.rng() < 0.35) applyBleed(enemy, 1, 3.6);
-          // Mooggy's assassin beam drenches in poison and freezes solid.
-          if (mooggyBeamActive) {
-            if (Neo.rng() < 0.5) applyPoison(enemy, 2, 5);
-            if (Neo.rng() < 0.18) freezeEnemy(enemy);
-          }
+          globalThis.NeoNyke.content.resolveCampaignBeamStatusProcs(move, () => Neo.rng()).forEach(proc => {
+            if (proc.key === 'bleed') applyBleed(enemy, proc.stacks, proc.duration);
+            else if (proc.key === 'dark_drain') applyDarkDrain(enemy, proc.stacks, proc.duration);
+            else if (proc.key === 'poison') applyPoison(enemy, proc.stacks, proc.duration);
+            else if (proc.key === 'freeze') freezeEnemy(enemy, proc.seconds);
+          });
         });
         Neo.hitPvpPlayer2WithBeamPath?.(path, radiusPadding, beamDamage, beamKnockback, 'pvp_p1_beam');
         forEachDestructibleNearBeamPath(path, 4, prop => {
@@ -2055,22 +2008,13 @@
   // across the floor instead of passing through. The push runs down the beam
   // segment that made contact, which means a ricocheting beam pushes spikes
   // along the direction it is actually travelling at the point of impact.
-  const HAZARD_BEAM_PUSH_SCALE = 5.5;
   function pushHazardsWithBeamPath(path, beamKnockback, tickInterval) {
-    const simulation = globalThis.NeoNyke?.simulation;
-    if (!simulation?.applyCampaignHazardBeamPush || !Array.isArray(Neo.hazards)) return;
-    const force = Math.max(0, Number(beamKnockback || 0)) * HAZARD_BEAM_PUSH_SCALE;
-    if (!force) return;
-    for (let index = 0; index < Neo.hazards.length; index += 1) {
-      const hazard = Neo.hazards[index];
-      if (!simulation.hazardHasPhysics?.(hazard)) continue;
-      const segment = Neo.beamPathHitsCircle(path, hazard.x, hazard.y, Number(hazard.r || 0));
-      if (!segment) continue;
-      simulation.applyCampaignHazardBeamPush(hazard, segment.angle, force, { delta: tickInterval });
-      if (Neo.rng() < 0.35) {
-        Neo.spawnParticle({ x: hazard.x, y: hazard.y, life: 0.22, ring: 14, c: '#ff3348' });
-      }
-    }
+    const pushed = globalThis.NeoNyke.simulation.pushCampaignHazardsWithBeamPath(
+      Neo.hazards, path, beamKnockback, tickInterval, Neo.beamPathHitsCircle,
+    );
+    pushed.forEach(hazard => {
+      if (Neo.rng() < 0.35) Neo.spawnParticle({ x: hazard.x, y: hazard.y, life: 0.22, ring: 14, c: '#ff3348' });
+    });
   }
 
   function tryUsePotion() {
@@ -4753,28 +4697,15 @@ const EXCALIBUR_HOVER_TIME = 0.7;   // brief spin-in-place flourish after impact
   Neo.isEnemyDangerous = isEnemyDangerous;
 
   function applyEnemyImpactStun(enemy, dealt, appliedKnockback) {
-    const maxHealth = Number(enemy?.max) || 0;
-    // Base stun resistance (e.g. elite anchor_charm) plus the depth/time/difficulty
-    // scaling, so deep/late enemies are stunned less often and for less time.
-    const stunResistance = Math.max(0, Number(enemy?.stunResistance || 0)) + getEnemyCcLevel(enemy);
-    const thresholdMultiplier = 1 + stunResistance * 0.35;
-    const durationMultiplier = Math.max(0.28, 1 - stunResistance * 0.28);
-    const lostHalfHealth = maxHealth > 0 && dealt >= maxHealth * Neo.HEAVY_HIT_HEALTH_RATIO * thresholdMultiplier;
-    const knockbackThreshold = Neo.HEAVY_KNOCKBACK_THRESHOLD * thresholdMultiplier;
-    const heavyKnockback = appliedKnockback >= knockbackThreshold;
-    if (!lostHalfHealth && !heavyKnockback) return false;
-    let stunDuration = 0;
-    if (lostHalfHealth) stunDuration = Math.max(stunDuration, Neo.HEAVY_HIT_STUN);
-    if (heavyKnockback) {
-      const knockbackOverThreshold = (appliedKnockback - knockbackThreshold) / knockbackThreshold;
-      stunDuration = Math.max(stunDuration, Neo.HEAVY_KNOCKBACK_STUN + Neo.clamp(knockbackOverThreshold, 0, 1) * 0.18);
-    }
-    const now = Number(Neo.gameElapsedTime || 0);
-    if (now < Number(enemy?.heavyStunImmuneUntil || 0)) return false;
-    stunDuration *= durationMultiplier;
-    if (Neo.BOSS_TYPES.has(enemy.type)) stunDuration *= Neo.HEAVY_IMPACT_BOSS_STUN_MULTIPLIER;
-    enemy.stun = Math.max(enemy.stun || 0, stunDuration);
-    enemy.heavyStunImmuneUntil = now + 0.35;
+    const stun = globalThis.NeoNyke.simulation.resolveCampaignEnemyImpactStun({
+      maxHealth: enemy?.max, damage: dealt, knockback: appliedKnockback,
+      stunResistance: enemy?.stunResistance, ccLevel: getEnemyCcLevel(enemy),
+      currentTime: Neo.gameElapsedTime, immuneUntil: enemy?.heavyStunImmuneUntil,
+      boss: Neo.BOSS_TYPES.has(enemy.type),
+    });
+    if (!stun) return false;
+    enemy.stun = Math.max(enemy.stun || 0, stun.seconds);
+    enemy.heavyStunImmuneUntil = stun.immuneUntil;
     Neo.spawnParticle({ x: enemy.x, y: enemy.y - enemy.r - 18, life: 0.55, text: 'STUN', c: '#ffe66d' });
     Neo.ringBurst(enemy.x, enemy.y, enemy.r + 18, '#ffe66d', 0.36);
     return true;
@@ -4808,49 +4739,15 @@ const EXCALIBUR_HOVER_TIME = 0.7;   // brief spin-in-place flourish after impact
   // Lives on its own so multi-beam moves (Thorn's Infinite Blood Beam) can roll it
   // once per beam that lands, instead of once per tick after the damage dedup.
   function rollToothOfThornDrain(enemy, cachedStats, bonusChance = 0, isMelee = false) {
-    const stats = cachedStats || Neo.getItemStats();
-    // Melee swings land far less often than a held beam, so they roll a higher
-    // per-hit chance (meleeDrainChance) to keep the lifesteal worthwhile.
-    const baseChance = isMelee ? Number(stats.meleeDrainChance || 0) : Number(stats.drainChance || 0);
-    if (!(baseChance > 0)) return;
-    let drainChance = Math.max(0, baseChance + Number(bonusChance || 0));
-    if (!(drainChance > 0)) return;
-    // Higher-level enemies resist lifesteal: starting at level 5, every full 5
-    // levels grants +15% drain resistance (lvl 5 → 15%, lvl 10 → 30%, …).
-    // Cap at 60%: the old 90% cap made low-stack Tooth builds effectively
-    // disappear in late boss fights, especially on slower non-Thorn kits.
-    const enemyLevel = Math.max(1, Number(Neo.getEnemyProgressionLevel?.(enemy)) || 0);
-    const drainResistance = Math.min(0.6, Math.floor(enemyLevel / 5) * 0.15);
-    drainChance *= (1 - drainResistance);
-    if (!(drainChance > 0)) return;
-    if (!Neo.player) return;
-    if (Neo.nextRandom('encounter') >= drainChance) return;
-    // Instant steal: a token nibble only. Drain's payoff is the heal-over-time
-    // below, so the up-front bite stays flat and small — it used to be 1% of the
-    // target's max HP, which made a single proc on a big boss a large free chunk
-    // and let drain pay out fully before the player had committed to anything.
-    const heal = Neo.scalePlayerHealing(1, 1);
-    const gained = Neo.applyPlayerHealing(heal);
-    // Always show that the proc landed. At full HP there is no green heal number,
-    // which previously made a working Tooth look completely inert.
+    const result = globalThis.NeoNyke.simulation.resolveCampaignThornDrain(Neo.player, {
+      itemStats: cachedStats || Neo.getItemStats(), bonusChance, melee: isMelee,
+      enemyLevel: Neo.getEnemyProgressionLevel?.(enemy), stacks: Neo.getItemCount?.('tooth_of_thorn'),
+      random: () => Neo.nextRandom('encounter'),
+    });
+    if (!result) return;
+    const gained = Neo.applyPlayerHealing(result.heal);
     Neo.spawnParticle?.({ x: enemy.x, y: enemy.y - enemy.r - 14, life: 0.45, text: 'DRAIN', c: '#ff8fb4' });
-    if (gained > 0) {
-      Neo.spawnHealPopup(Neo.player.x + Neo.rand(-6, 6), Neo.player.y - 22, gained, { color: '#ff8fb4', size: 13 });
-    }
-    // …then a lingering bleed-out. The rate is flat and comes from how much drain
-    // is stacked, NOT from the target's max HP: the old cap of enemyMax * 0.04 let
-    // a boss fight trickle 16 HP/s indefinitely, because every proc also refreshed
-    // the window. Tying it to stacks keeps drain a steady over-time payoff that
-    // scales with investment instead of with whatever happens to be in front of you.
-    // Arm the lingering heal even at full HP, so a proc can still pay off if the
-    // player takes damage during the next couple of seconds.
-    // Extend toward a hard 2.5s cap instead of resetting the timer. Thorn's melee
-    // procs land often enough that a plain reset chained the window forever, turning
-    // a burst of lifesteal into a permanent regen aura; capping the extension means
-    // rapid procs top the window up but can never hold it open past 2.5s of value.
-    const drainStacks = Math.max(1, Number(Neo.getItemCount?.('tooth_of_thorn')) || 1);
-    Neo.player.thornDrainTime = Math.min(2.5, Number(Neo.player.thornDrainTime || 0) + 1);
-    Neo.player.thornDrainRate = drainStacks * 1.5;
+    if (gained > 0) Neo.spawnHealPopup(Neo.player.x + Neo.rand(-6, 6), Neo.player.y - 22, gained, { color: '#ff8fb4', size: 13 });
   }
 
   function applyStatusPower(entity, key, multiplier) {
@@ -4933,20 +4830,18 @@ const EXCALIBUR_HOVER_TIME = 0.7;   // brief spin-in-place flourish after impact
       forced: options.canCrit !== false && (elBartoAmbush || sparkled),
       random: () => Neo.nextRandom('encounter'),
     });
-    const critMultiplier = critResolution.critMultiplier;
-    let dealt = options.rawDamage ? scaleRawDamageAgainstEnemy(enemy, damage) : scaleDamageAgainstEnemy(enemy, damage, options, stats);
+    const scaledDamage = options.rawDamage ? scaleRawDamageAgainstEnemy(enemy, damage) : scaleDamageAgainstEnemy(enemy, damage, options, stats);
     // Copper Penny: every electric/lightning hit deals +20% damage per stack and
     // builds a stacking Static charge on the target. Static is a DoT that arcs to
     // nearby foes (see updateEnemyStatuses), so electric builds chain through packs.
     const copperPennyStacks = options.lightning ? (Neo.getItemCount?.('copper_penny') || 0) : 0;
-    if (copperPennyStacks > 0) dealt = Math.max(1, Math.round(dealt * (1 + copperPennyStacks * 0.2)));
-    if (Number(enemy.graveZoneVulnerableUntil || 0) > Number(Neo.gameElapsedTime || 0)) {
-      dealt = Math.max(1, Math.round(dealt * Math.max(1, Number(enemy.graveZoneDamageTakenMultiplier || 1))));
-    }
-    if (Number(stats.coldDamageTakenMultiplier || 1) > 1 && Neo.getStatusStacks?.(enemy, 'slow') > 0) {
-      dealt = Math.max(1, Math.round(dealt * Number(stats.coldDamageTakenMultiplier || 1)));
-    }
-    if (sandbox && !options.nativeEnemyAttack) dealt = Math.max(1, Math.round(dealt * sandbox.playerDamageMultiplier));
+    let dealt = globalThis.NeoNyke.simulation.resolveCampaignEnemyHitDamage({
+      scaledDamage, enemy, itemStats: stats, lightning: options.lightning, copperPennyStacks,
+      graveZoneActive: Number(enemy.graveZoneVulnerableUntil || 0) > Number(Neo.gameElapsedTime || 0),
+      hasSlow: Neo.getStatusStacks?.(enemy, 'slow') > 0,
+      sandboxMultiplier: sandbox && !options.nativeEnemyAttack ? sandbox.playerDamageMultiplier : null,
+      crit: critResolution,
+    });
     // Sparkle Charm marks enemies so every hit against them is a guaranteed crit.
     const isCrit = critResolution.isCrit;
     // Every level gained adds 2% to the attacker's outgoing knockback. This
@@ -4954,14 +4849,10 @@ const EXCALIBUR_HOVER_TIME = 0.7;   // brief spin-in-place flourish after impact
     const getLevelKnockbackMultiplier = globalThis.NeoNyke?.simulation?.getEntityLevelKnockbackMultiplier;
     if (typeof getLevelKnockbackMultiplier !== 'function') throw new Error('Shared level knockback rules are unavailable');
     const levelKnockbackMultiplier = getLevelKnockbackMultiplier(options.attacker || Neo.player);
-    const knockbackResistFactor = 1 / (1 + getEnemyCcLevel(enemy));
-    const appliedKnockback = knockback * levelKnockbackMultiplier * (stats.knockbackMultiplier || 1) * knockbackResistFactor;
-    if (isCrit) dealt = Math.round(dealt * critMultiplier);
-    // Rivals retain a slight 5% damage reduction. A larger hidden reduction
-    // made ordinary hits read like an unexplained block on top of their HP.
-    if (enemy?.type === 'rival') dealt = Math.max(1, Math.round(dealt * (1 - Neo.RIVAL_DAMAGE_REDUCTION)));
-    // The final boss shrugs off a flat 5% of every incoming hit on top of its stats.
-    if (enemy?.type === 'god') dealt = Math.max(1, Math.round(dealt * 0.95));
+    const appliedKnockback = globalThis.NeoNyke.simulation.resolveCampaignEnemyKnockback({
+      knockback, levelMultiplier: levelKnockbackMultiplier, itemMultiplier: stats.knockbackMultiplier,
+      ccLevel: getEnemyCcLevel(enemy),
+    });
     // Shield units can't channel a new shield while actively taking fire: any
     // incoming hit — even one fully absorbed by an existing barrier — opens a
     // recharge lockout window that holds their support cooldown reset until it
@@ -5323,25 +5214,29 @@ const EXCALIBUR_HOVER_TIME = 0.7;   // brief spin-in-place flourish after impact
   function dealEnemyStatusTickDamage(enemy, key, state, stats, sharedRawDamage) {
     const shared = globalThis.NeoNyke.simulation;
     const style = Neo.STATUS_STYLES[key];
-    let damage = key === 'bleed'
-      ? scaleBleedDamageAgainstEnemy(enemy, state.stacks, stats, sharedRawDamage)
-      : key === 'fire'
-        ? scaleDamageAgainstEnemy(enemy, sharedRawDamage, DEFAULT_DAMAGE_OPTIONS, stats)
-        : Math.max(1, Math.round(sharedRawDamage));
-    if (Neo.isChallengeActive?.('cursed_blood')) damage = Math.max(1, Math.round(damage * 1.35));
-    const bleedCrit = key === 'bleed' && Number(stats.bleedCritChance || 0) > 0 && Neo.nextRandom('encounter') < Number(stats.bleedCritChance || 0);
-    if (bleedCrit) damage = Math.max(1, Math.round(damage * Number(stats.critMultiplier || 1.6)));
+    const { damage, crit: bleedCrit } = shared.resolveCampaignEnemyStatusTickDamage(enemy, key, sharedRawDamage, {
+      itemStats: stats, attackPower: Neo.player?.attackPower,
+      attackerDamageMultiplier: Neo.getCharacterDef().damageMultiplier || 1,
+      poisonDamageMultiplier: Neo.getPoisonDamageMultiplier?.(Neo.player) ?? 1,
+      zoomiesDamageMultiplier: getZoomiesDamageMultiplier(),
+      isBoss: Neo.isBossType?.(enemy.type) || enemy.type === 'god' || !!enemy.miniBoss,
+      hasBleed: Neo.getStatusStacks(enemy, 'bleed') > 0,
+      bountyWeaknessMultiplier: enemy.bountyWeakness && Neo.getStatusStacks(enemy, enemy.bountyWeakness) > 0 ? 1.35 : 1,
+      glassCannon: Neo.isChallengeActive('glass_cannon'), cursedBlood: Neo.isChallengeActive('cursed_blood'),
+      loopNumber: getCurrentLoopNumber(), progressionDepth: Neo.getProgressionDepth?.() ?? Neo.floor, maxFloor: Neo.MAX_FLOOR,
+      enemyLoopDamageReduction: Neo.getDifficultyDef?.()?.enemyLoopDamageReduction,
+      enemyBleedDamageMultiplier: Neo.getDifficultyDef?.()?.enemyBleedDamageMultiplier,
+      random: () => Neo.nextRandom('encounter'),
+    });
     enemy.hp -= damage;
     Neo.spawnDamagePopup(enemy.x, enemy.y - 10, damage, { color: style.textColor, size: bleedCrit ? 18 : 15, crit: bleedCrit });
     if (bleedCrit) Neo.spawnParticle({ x: enemy.x, y: enemy.y - enemy.r - 14, life: 0.38, text: 'BLEED CRIT', c: style.textColor });
     Neo.spawnParticle({ x: enemy.x + Neo.rand(-8, 8), y: enemy.y + Neo.rand(-8, 8), life: 0.25, c: style.color });
     if (key === 'bleed') spawnBleedSpray(enemy, state.stacks, 0.7);
-    const healScale = Number(shared.CAMPAIGN_STATUS_TICKS[key]?.healScale || 0);
-    if (healScale > 0 && Neo.player && Neo.player.hp < Neo.player.maxHp) {
-      // Cap per tick against the player's max HP, not the enemy's: tick damage
-      // scales with enemy max, so deep-floor elites would otherwise siphon huge
-      // chunks (mirrors the 2%-of-owner cap on the enemy-owned drain).
-      const heal = Neo.scalePlayerHealing(Math.min(damage * healScale, Neo.player.maxHp * 0.015));
+    const heal = shared.getCampaignStatusDrainHealing(key, damage, {
+      hp: Neo.player?.hp, maxHp: Neo.player?.maxHp, itemStats: stats, unavailable: !Neo.player,
+    });
+    if (heal > 0) {
       const gained = Neo.applyPlayerHealing(heal);
       if (gained > 0.2) Neo.spawnHealPopup(Neo.player.x + Neo.rand(-8, 8), Neo.player.y - 22, gained, { color: style.textColor });
     }
@@ -5815,53 +5710,26 @@ const EXCALIBUR_HOVER_TIME = 0.7;   // brief spin-in-place flourish after impact
       });
       Neo.ringBurst(graveX, graveY, graveRadius, '#c9b3ff', 0.45);
 
-      // Small burst of damage to everything caught in the field, with 20% of the
-      // damage dealt drained back to the player as healing.
-      const graveDamage = Math.max(1, Math.round(getPlayerBaseDamage() * 0.4));
-      let graveDamageDealt = 0;
-      for (let gi = Neo.enemies.length - 1; gi >= 0; gi -= 1) {
-        const other = Neo.enemies[gi];
-        if (!other || other === enemy) continue;
-        if (!isWithinRadiusSq(graveX, graveY, other, graveRadius, other.r)) continue;
-        const before = Number(other.hp || 0);
-        const angle = Math.atan2(other.y - graveY, other.x - graveX);
-        hitEnemy(other, graveDamage, angle, 120, '#c9b3ff');
-        graveDamageDealt += Math.max(0, before - Number(other.hp || 0));
-        // 2% chance to briefly freeze (hard stun) anything caught in the grave.
-        if (Neo.nextRandom('encounter') < 0.02) {
-          other.stun = Math.max(Number(other.stun || 0), 0.6);
-          Neo.applyStatus(other, 'slow', 1, 4);
+      globalThis.NeoNyke.simulation.applyCampaignGraveZoneBurst(enemy, Neo.player, graveZone, {
+        targets: Neo.enemies, getBaseDamage: getPlayerBaseDamage,
+        random: () => Neo.nextRandom('encounter'), randomFx: () => Neo.nextRandom('fx'),
+        hit: (other, damage, angle, knockback) => {
+          const before = Number(other.hp || 0);
+          hitEnemy(other, damage, angle, knockback, '#c9b3ff');
+          return Math.max(0, before - Number(other.hp || 0));
+        },
+        freeze: (other, seconds, stacks, duration) => {
+          other.stun = Math.max(Number(other.stun || 0), seconds);
+          Neo.applyStatus(other, 'slow', stacks, duration);
           Neo.spawnParticle({ x: other.x, y: other.y - other.r - 18, life: 0.5, text: 'FROZEN', c: '#9fe8ff' });
-        }
-      }
-      if (graveDamageDealt > 0 && Neo.player && Neo.player.hp < Neo.player.maxHp) {
-        const heal = Neo.applyPlayerHealing(Neo.scalePlayerHealing(graveDamageDealt * 0.2, 1));
-        if (heal > 0) {
-          Neo.spawnHealPopup(Neo.player.x + Neo.rand(-6, 6), Neo.player.y - 22, heal, { color: '#c9b3ff', size: 13 });
-        }
-      }
-
-      // Crimson-Smash-style rock debris hurled outward from the grave.
-      const graveRockCount = 6;
-      const graveRockDamage = Math.max(1, Math.round(getPlayerBaseDamage() * 0.3));
-      for (let ri = 0; ri < graveRockCount; ri += 1) {
-        const rockAngle = (ri / graveRockCount) * Math.PI * 2 + Neo.nextRandom('fx') * 0.3;
-        const rockSpeed = 420 + Neo.nextRandom('fx') * 120;
-        Neo.spawnProjectile({
-          x: graveX + Math.cos(rockAngle) * (graveRadius * 0.3),
-          y: graveY + Math.sin(rockAngle) * (graveRadius * 0.3),
-          vx: Math.cos(rockAngle) * rockSpeed,
-          vy: Math.sin(rockAngle) * rockSpeed,
-          r: 7,
-          life: 0.6,
-          enemy: false,
-          kind: 'rock',
-          damage: graveRockDamage,
-          knockback: 180,
-          color: '#c9b3ff',
-          pierceCount: 1,
-        });
-      }
+        },
+        heal: (amount, minimum) => {
+          const healed = Neo.applyPlayerHealing(Neo.scalePlayerHealing(amount, minimum));
+          if (healed > 0) Neo.spawnHealPopup(Neo.player.x + Neo.rand(-6, 6), Neo.player.y - 22, healed, { color: '#c9b3ff', size: 13 });
+          return healed;
+        },
+        spawn: projectile => Neo.spawnProjectile(projectile),
+      });
     }
 
     const bloodMult = getBloodMultiplier();

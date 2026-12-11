@@ -27,7 +27,7 @@ async function main() {
     const page = await context.newPage();
     pages.push(page);
     page.setDefaultTimeout(10000);
-    page.on('pageerror', error => report.browserErrors.push({ page: name, kind: 'pageerror', message: error.message }));
+    page.on('pageerror', error => report.browserErrors.push({ page: name, kind: 'pageerror', message: error.message, stack: error.stack }));
     page.on('console', message => {
       if (message.type() === 'error') report.browserErrors.push({ page: name, kind: 'console', message: message.text() });
     });

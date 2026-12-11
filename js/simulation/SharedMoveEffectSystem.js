@@ -145,6 +145,16 @@
     };
   }
 
+  function resolveCampaignHealingZoneStep(zone, deltaSeconds, healingMultiplier = 1) {
+    const delta = Math.max(0, Number(deltaSeconds || 0));
+    const healingRate = Math.max(0, Number(zone.healPerSecond ?? 7.36 * Number(zone.healMult || 1)));
+    const damageRate = Math.max(0, Number(zone.damagePerSecond ?? 10 * Number(zone.damageMult || 1)));
+    return {
+      heal: healingRate * delta * Math.max(0.05, Number(healingMultiplier || 1)),
+      damage: damageRate * delta,
+    };
+  }
+
   function resolveCampaignFireCircle(options = {}) {
     const radiusMultiplier = Math.max(0, Number(options.aoeRadiusMultiplier ?? 1));
     const damageMultiplier = Math.max(0, Number(options.aoeDamageMultiplier ?? 1));
@@ -980,6 +990,7 @@
     planCampaignRivalClawGauntlets,
     planCampaignPotionBath,
     resolveCampaignHealingZone,
+    resolveCampaignHealingZoneStep,
     resolveCampaignFireCircle,
     resolveCampaignMooggySwipe,
     resolveCampaignMooggyHairball,

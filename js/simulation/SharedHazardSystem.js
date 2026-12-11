@@ -149,11 +149,25 @@
     return { pushed: true, vx: hazard.vx, vy: hazard.vy };
   }
 
+  function pushCampaignHazardsWithBeamPath(hazards, path, knockback, interval, hitCircle) {
+    const force = Math.max(0, Number(knockback || 0)) * 5.5;
+    const pushed = [];
+    if (!force) return pushed;
+    for (const hazard of hazards || []) {
+      if (!hazardHasPhysics(hazard)) continue;
+      const segment = hitCircle(path, hazard.x, hazard.y, Number(hazard.r || 0));
+      if (!segment) continue;
+      if (applyCampaignHazardBeamPush(hazard, segment.angle, force, { delta: interval }).pushed) pushed.push(hazard);
+    }
+    return pushed;
+  }
+
   return {
     HAZARD_PHYSICS_KINDS,
     hazardHasPhysics,
     advanceCampaignHazardPhysics,
     applyCampaignHazardBeamPush,
+    pushCampaignHazardsWithBeamPath,
     campaignCircleHazardHitsEntity,
     campaignRectHazardHitsEntity,
     campaignHazardHitsEntity,

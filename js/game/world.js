@@ -602,7 +602,7 @@
     if (!Number.isFinite(Number(Neo.player.maxHp)) || Number(Neo.player.maxHp) <= 0) Neo.player.maxHp = 120;
     if (!Number.isFinite(Number(Neo.player.hp))) Neo.player.hp = Neo.player.maxHp;
     if (!ignoreInv && Neo.player.inv > 0) return;
-    if (Neo.player.blockActive && !options.ignoreBlock) {
+    if (globalThis.NeoNyke.simulation.isCampaignPlayerBlocking(Neo.player, options)) {
       Neo.spawnParticle({ x: Neo.player.x, y: Neo.player.y - 20, life: 0.3, text: 'BLOCK', c: '#9cefff' });
       return;
     }
@@ -864,33 +864,11 @@
         if (gained > 0) Neo.spawnHealPopup(Neo.player.x + Neo.rand(-6, 6), Neo.player.y - 20, gained, { color: '#9af7d8' });
       }
     }
-    // Tooth of Thorn drain bleed-out: while active, trickle thornDrainRate HP/s
-    // (set by the last proc), applied every 0.5s. Rate decays alongside the timer.
-    if (Number(Neo.player.thornDrainTime || 0) > 0 && Number(Neo.player.thornDrainRate || 0) > 0) {
-      Neo.player.thornDrainTime = Math.max(0, Number(Neo.player.thornDrainTime) - dt);
-      Neo.player.thornDrainAccum = Number(Neo.player.thornDrainAccum || 0) + dt;
-      while (Neo.player.thornDrainAccum >= 0.5) {
-        Neo.player.thornDrainAccum -= 0.5;
-        const heal = Neo.scalePlayerHealing(Neo.player.thornDrainRate * 0.5, 1);
-        const gained = Neo.applyPlayerHealing(heal);
-        if (gained > 0) Neo.spawnHealPopup(Neo.player.x + Neo.rand(-6, 6), Neo.player.y - 20, gained, { color: '#ff8fb4', size: 12 });
-      }
-      if (Neo.player.thornDrainTime <= 0) Neo.player.thornDrainRate = 0;
-    }
-    // Overheal shield decay: once a shield has been up for 5s, it bleeds away
-    // at 1 point per 50ms (20/s) until it expires.
-    if (Number(Neo.player.overhealBarrier || 0) > 0) {
-      Neo.player.overhealBarrierAge = Number(Neo.player.overhealBarrierAge || 0) + dt;
-      if (Neo.player.overhealBarrierAge > 5) {
-        const drained = (dt / 0.05); // 1 point per 50ms
-        Neo.player.overhealBarrier = Math.max(0, Number(Neo.player.overhealBarrier) - drained);
-        if (Neo.player.overhealBarrier <= 0) {
-          Neo.setOverhealBarrier(0, 0, '');
-        }
-      }
-    } else {
-      Neo.player.overhealBarrierAge = 0;
-    }
+    globalThis.NeoNyke.simulation.advanceCampaignThornDrain(Neo.player, dt, { itemStats: Neo.getItemStats() }).forEach(heal => {
+      const gained = Neo.applyPlayerHealing(heal);
+      if (gained > 0) Neo.spawnHealPopup(Neo.player.x + Neo.rand(-6, 6), Neo.player.y - 20, gained, { color: '#ff8fb4', size: 12 });
+    });
+    globalThis.NeoNyke.simulation.advanceCampaignOverhealBarrier(Neo.player, dt);
     Neo.player.critCharmBuffTime = Math.max(0, Number(Neo.player.critCharmBuffTime || 0) - dt);
     Neo.player.keenEyeBuffTime = Math.max(0, Number(Neo.player.keenEyeBuffTime || 0) - dt);
     Neo.player.chronoSpringBuffTime = Math.max(0, Number(Neo.player.chronoSpringBuffTime || 0) - dt);
@@ -911,10 +889,11 @@
       // make a single drain stack fully top a boss off).
       onTick: (damage, state) => {
         const owner = state.owner;
-        if (!owner || owner.dead || !(damage > 0)) return;
-        const maxHp = Number(owner.max || owner.maxHp || owner.hp || 0);
-        if (maxHp <= 0 || owner.hp >= maxHp) return;
-        const heal = Math.max(1, Math.min(Math.round(damage), Math.round(maxHp * 0.02)));
+        const maxHp = Number(owner?.max || owner?.maxHp || owner?.hp || 0);
+        const heal = globalThis.NeoNyke.simulation.getCampaignStatusDrainHealing('dark_drain', damage, {
+          ownerKind: 'enemy', hp: owner?.hp, maxHp, unavailable: !owner || owner.dead,
+        });
+        if (!(heal > 0)) return;
         const before = Number(owner.hp || 0);
         owner.hp = Math.min(maxHp, before + heal);
         const gained = Math.round(owner.hp - before);
@@ -1561,12 +1540,9 @@
     p.life = props.life ?? 1.2;
     if (!enemyProjectile) p.life *= Math.max(0.1, Number(itemStats.projectileLifeMultiplier || 1));
     p.maxLife = p.life;
-    p.damage = props.damage ?? 0;
     p.kind = props.kind ?? null;
     // Pendant of Rock: rock-kind player projectiles deal +2% damage per stack.
-    if (!enemyProjectile && p.kind === 'rock' && itemStats.rockDamageMultiplier > 1) {
-      p.damage *= itemStats.rockDamageMultiplier;
-    }
+    p.damage = globalThis.NeoNyke.simulation.getCampaignProjectileDamage(props.damage, p.kind, itemStats, enemyProjectile);
     p.color = props.color ?? null;
     p.enemy = enemyProjectile;
     p.nativeEnemyAttack = !!props.nativeEnemyAttack;
@@ -2700,8 +2676,7 @@
         } else if (!hazard.enemy) {
           const healTarget = getNearestLivingPlayerSlot(hazard.x, hazard.y)?.entity;
           if (healTarget && Neo.dist(healTarget.x, healTarget.y, hazard.x, hazard.y) < hazard.r) {
-          const healMult = Number(hazard.healMult || 1);
-          const healAmount = Neo.scalePlayerHealing(7.36 * healMult * dt);
+          const healAmount = globalThis.NeoNyke.simulation.resolveCampaignHealingZoneStep(hazard, dt, Neo.getItemStats()?.healingMultiplier).heal;
           const before = Number(healTarget.hp || 0);
           const healed = healTarget === Neo.player
             ? Neo.applyPlayerHealing?.(healAmount, { showBarrier: false }) ?? 0
@@ -2735,7 +2710,7 @@
         } else {
           forEachEnemyNearCircle(hazard.x, hazard.y, hazard.r + 80, enemy => {
             if (Neo.dist(enemy.x, enemy.y, hazard.x, hazard.y) < hazard.r + enemy.r) {
-              Neo.hitEnemy(enemy, 10 * zoneDamageMult * dt, 0, 0, '#ff7a32');
+              Neo.hitEnemy(enemy, globalThis.NeoNyke.simulation.resolveCampaignHealingZoneStep(hazard, dt).damage, 0, 0, '#ff7a32');
             }
           });
         }

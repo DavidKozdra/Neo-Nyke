@@ -105,7 +105,21 @@
     return { ok: false, reason: 'UNKNOWN_INVENTORY_COMMAND' };
   }
 
-  function activateEquipment(player, itemKey, currentTick = 0, tickRate = 20) {
+  function getCampaignEquipmentHeal(player, itemKey, stacks = 1, healingMultiplier = player?.itemStats?.healingMultiplier) {
+    if (!player || (itemKey === 'skizzard_tail' && Number(player.hp) >= Number(player.maxHp))) return 0;
+    const ratio = itemKey === 'churu_stick' ? 0.3
+      : itemKey === 'skizzard_tail' ? 0.025 * (1 + (Math.max(1, Math.floor(Number(stacks) || 1)) - 1) * 0.45) : 0;
+    return ratio > 0 ? Math.max(1, Number(player.maxHp || 100) * ratio * Math.max(0.05, Number(healingMultiplier || 1))) : 0;
+  }
+
+  function applyEquipmentHeal(player, itemKey, stacks, options) {
+    const amount = getCampaignEquipmentHeal(player, itemKey, stacks);
+    if (amount <= 0) return;
+    if (typeof options.heal === 'function') options.heal(amount, itemKey);
+    else player.hp = Math.min(Number(player.maxHp || 100), Number(player.hp || 0) + amount);
+  }
+
+  function activateEquipment(player, itemKey, currentTick = 0, tickRate = 20, options = {}) {
     syncEquipmentSlots(player);
     const key = String(itemKey || '');
     const definition = EQUIPMENT_ACTIVE_DEFS[key];
@@ -128,7 +142,7 @@
       player.equipmentEffectNextPulseTick[key] = now;
     }
     if (key === 'el_bartos_cape') player.elBartoAmbushReady = true;
-    if (key === 'churu_stick') player.hp = Math.min(Number(player.maxHp || 100), Number(player.hp || 0) + Number(player.maxHp || 100) * 0.3);
+    if (key === 'churu_stick') applyEquipmentHeal(player, key, stacks, options);
     if (key === 'iron_helm') player.barrier = Math.max(Number(player.barrier || 0), Math.round(Number(player.maxHp || 100) * 0.5));
     if (key === 'panic_button') player.invulnerableUntilTick = Math.max(Number(player.invulnerableUntilTick || 0), now + Math.round((1.5 + (stacks - 1) * 0.35) * tickRate));
     return { ok: true, type: 'ACTIVATE_EQUIPMENT', itemKey: key, kind: definition.kind, stacks, duration, cooldown };
@@ -164,7 +178,7 @@
     };
   }
 
-  function updateEquipmentEffects(player, currentTick = 0, tickRate = 20) {
+  function updateEquipmentEffects(player, currentTick = 0, tickRate = 20, options = {}) {
     if (!player) return [];
     const now = Math.max(0, Math.floor(Number(currentTick) || 0));
     const intents = [];
@@ -190,8 +204,7 @@
       if (!interval || now < Number(player.equipmentEffectNextPulseTick[key] || 0)) return;
       player.equipmentEffectNextPulseTick[key] = now + interval;
       if (key === 'skizzard_tail') {
-        const amount = Number(player.maxHp || 100) * 0.025 * (1 + (stacks - 1) * 0.45);
-        player.hp = Math.min(Number(player.maxHp || 100), Number(player.hp || 0) + amount);
+        applyEquipmentHeal(player, key, stacks, options);
       } else {
         intents.push({ kind: EQUIPMENT_ACTIVE_DEFS[key].kind, itemKey: key, stacks });
       }
@@ -199,5 +212,5 @@
     return intents;
   }
 
-  return { EQUIPMENT_ACTIVE_DEFS, ACTIVATABLE_ITEM_KEYS, syncEquipmentSlots, collectCampaignItem, applyInventoryCommand, activateEquipment, prepareCampaignChargedAdapterWarp, updateEquipmentEffects };
+  return { EQUIPMENT_ACTIVE_DEFS, ACTIVATABLE_ITEM_KEYS, syncEquipmentSlots, collectCampaignItem, applyInventoryCommand, getCampaignEquipmentHeal, activateEquipment, prepareCampaignChargedAdapterWarp, updateEquipmentEffects };
 });
