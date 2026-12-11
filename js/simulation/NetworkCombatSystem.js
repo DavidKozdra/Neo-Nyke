@@ -162,6 +162,10 @@
     scaleCampaignDamage = options => Math.max(0, Number(options.damage || 0)),
     getCampaignZoomiesDamageMultiplier = () => 1,
     resolveCampaignCrit = () => ({ isCrit: false, critMultiplier: 1 }),
+    getCampaignWeaponSweepRange,
+    isCampaignSweepTarget,
+    isCampaignSweepProp,
+    resolveCampaignKnaveBlade,
     createCampaignStatusMap = () => ({}),
     ensureCampaignStatuses = entity => entity?.statuses || {},
     clearCampaignStatus = () => {},
@@ -447,6 +451,17 @@
       kind: key,
       cooldownTicks: Math.max(1, Math.ceil(Number(WEAPON_BASE_STATS[key]?.cooldown || 0.5) * 20)),
     };
+  }
+
+  function getCampaignPrimaryAttack(player) {
+    const moveKey = !player.equippedWeapon ? player.equippedMoves?.melee : '';
+    const modes = {
+      narwal_fight: 'sweep_projectile', fire_balls: 'fireball_volley', smite: 'smite',
+      antony_bite: 'antony_bite', slash: 'campaign_slash', knave_blade: 'campaign_knave_blade',
+      mooggy_swipe: 'charged_sweep',
+    };
+    if (modes[moveKey]) return { weaponKey: moveKey, mode: modes[moveKey], ...MOVE_BASE_STATS[moveKey] };
+    return getCampaignWeaponAttack(player.equippedWeapon, player.characterKey);
   }
 
   function getNetworkCampaignRawMeleeDamage(player) {
@@ -3466,18 +3481,10 @@
     return true;
   }
 
-  function chipDestructiblesInArc(state, player, angle, range, arc, emitEvent, random) {
+  function chipDestructiblesInArc(state, player, angle, range, arc, emitEvent, random, style = 'weapon', arcBonus = 0.25) {
     const room = currentRoom(state, player.roomId);
     (room?.destructibles || []).forEach(prop => {
-      if (prop.broken || prop.hidden) return;
-      const propRadius = Number(prop.r || 24);
-      const distance = Math.hypot(prop.x - player.x, prop.y - player.y);
-      // The campaign gives pots extra reach/arc forgiveness so swings connect.
-      const pot = prop.kind === 'pot';
-      if (distance > range + propRadius + (pot ? 24 : 8)) return;
-      const touching = distance <= Number(player.radius || CAMPAIGN_PLAYER_RADIUS) + propRadius + (pot ? 32 : 18);
-      const difference = angleDifference(Math.atan2(prop.y - player.y, prop.x - player.x), angle);
-      if (!touching && difference > arc + (pot ? 0.45 : 0.25)) return;
+      if (!isCampaignSweepProp(player, prop, angle, range, arc, style, arcBonus)) return;
       damageNetworkDestructible(state, player.roomId, prop, 1, emitEvent, random, { playerId: player.id });
     });
   }
@@ -3657,15 +3664,19 @@
         validationState.enemies?.[id] ? { ...entity, ...validationState.enemies[id] } : entity,
       ])),
     } : state;
-    const targets = targetsInArc(validationWorld, validationPlayer, angle, Number(definition.range || 120), Number(definition.arc || 1.04));
-    const sweepKnockback = Number(definition.knockback || 140);
+    const range = definition.propSweepStyle ? Number(definition.range ?? 120)
+      : getCampaignWeaponSweepRange(Number(definition.range ?? 120), player.characterKey, player.itemStats?.tagCounts?.bleed);
+    const arc = Number(definition.arc ?? 1.04);
+    const targets = livingEncounterEnemies(validationWorld, validationPlayer.roomId)
+      .filter(enemy => isCampaignSweepTarget(validationPlayer, enemy, angle, range, arc));
+    const sweepKnockback = Number(definition.knockback ?? 140);
     targets.forEach(candidate => {
-      const enemy = state.enemies?.[candidate.enemy.id];
+      const enemy = state.enemies?.[candidate.id];
       if (!enemy || enemy.dead || enemy.roomId !== player.roomId) return;
       damageEnemy(state, enemy, definition.damage, player.id, emitEvent, {
         attackKind: definition.weaponKey,
         strike,
-        angle: Math.atan2(candidate.enemy.y - validationPlayer.y, candidate.enemy.x - validationPlayer.x),
+        angle,
         knockback: sweepKnockback,
         rawDamage: !!definition.rawDamage,
       });
@@ -3675,13 +3686,14 @@
       }, random);
     });
     // PvP never passes validationState; its target check remains current-tick.
-    const rivals = rivalTargetsInArc(validationWorld, validationPlayer, angle, Number(definition.range || 120), Number(definition.arc || 1.04));
+    const rivals = rivalPlayers(validationWorld, validationPlayer)
+      .filter(target => isCampaignSweepTarget(validationPlayer, target, angle, range, arc));
     rivals.forEach(target => {
       const actualTarget = state.players?.[target.id];
       if (actualTarget) damagePlayer(state, actualTarget, playerDamage(state, player.id, definition.damage), player.id, emitEvent, definition.weaponKey);
     });
-    chipDestructiblesInArc(state, player, angle, Number(definition.range || 120), Number(definition.arc || 1.04), emitEvent, random);
-    return [...targets.map(candidate => candidate.enemy.id), ...rivals.map(candidate => candidate.id)];
+    chipDestructiblesInArc(state, player, angle, range, arc, emitEvent, random, definition.propSweepStyle, definition.propArcBonus);
+    return [...targets.map(candidate => candidate.id), ...rivals.map(candidate => candidate.id)];
   }
 
   function resolveSmite(state, player, definition, angle, emitEvent, random) {
@@ -3779,7 +3791,7 @@
       }, random);
       targetIds.push(enemy.id);
     });
-    chipDestructiblesInArc(state, player, angle, swipe.range, swipe.arc + swipe.propArcBonus, emitEvent, random);
+    chipDestructiblesInArc(state, player, angle, swipe.range, swipe.arc, emitEvent, random, 'focused', swipe.propArcBonus);
     player.action = 'attack';
     player.actionTick = state.tick;
     player.actionKind = 'mooggy_swipe';
@@ -3814,22 +3826,11 @@
       const cooldownTicks = Math.max(1, Math.ceil(Number(stats.cooldown || 0.5) * 20 / attackSpeed));
       return beginHeldCharge(state, player, 'mooggy_swipe', 'melee', angle, cooldownTicks, emitEvent, action);
     }
-    const unarmedMeleeMove = !player.equippedWeapon ? player.equippedMoves?.melee : '';
-    const authoredDefinition = unarmedMeleeMove === 'narwal_fight'
-      ? { weaponKey: 'narwal_fight', mode: 'sweep_projectile', ...(MOVE_BASE_STATS.narwal_fight || {}) }
-      : unarmedMeleeMove === 'fire_balls'
-        ? { weaponKey: 'fire_balls', mode: 'fireball_volley', ...(MOVE_BASE_STATS.fire_balls || {}) }
-        : unarmedMeleeMove === 'smite'
-          ? { weaponKey: 'smite', mode: 'smite', ...(MOVE_BASE_STATS.smite || {}) }
-          : unarmedMeleeMove === 'antony_bite'
-            ? { weaponKey: 'antony_bite', mode: 'antony_bite', ...(MOVE_BASE_STATS.antony_bite || {}) }
-            : unarmedMeleeMove === 'slash'
-              ? { weaponKey: 'slash', mode: 'campaign_slash', ...(MOVE_BASE_STATS.slash || {}) }
-              : getCampaignWeaponAttack(player.equippedWeapon, player.characterKey);
+    const authoredDefinition = getCampaignPrimaryAttack(player);
     const usesWeaponCharges = !!player.equippedWeapon
       && weaponChargeCapacity(player, player.equippedWeapon) > 1;
     if (usesWeaponCharges && !hasWeaponCharge(player, player.equippedWeapon)) return null;
-    const usesMoveStats = !player.equippedWeapon && ['narwal_fight', 'fire_balls', 'smite', 'slash', 'antony_bite'].includes(authoredDefinition.weaponKey);
+    const usesMoveStats = !player.equippedWeapon && ['narwal_fight', 'fire_balls', 'smite', 'slash', 'antony_bite', 'knave_blade'].includes(authoredDefinition.weaponKey);
     const upgradedStats = applyForgeStats(player, usesMoveStats ? 'move' : 'weapon', authoredDefinition.weaponKey,
       usesMoveStats ? MOVE_BASE_STATS[authoredDefinition.weaponKey] : WEAPON_BASE_STATS[authoredDefinition.weaponKey]);
     const definition = {
@@ -3884,10 +3885,11 @@
       const [first, ...followups] = combo.strikes;
       targetIds = resolveSweep(state, player, definition, angle + Number(first?.angleOffset || 0), emitEvent, random, 0, action.validationState);
       if (followups.length) {
-        player.pendingWeaponStrikes = followups.map((strike, index) => ({
+        const pending = player.pendingWeaponStrikes || (player.pendingWeaponStrikes = []);
+        pending.push(...followups.map((strike, index) => ({
           dueTick: state.tick + Math.max(1, Math.round(Number(strike.delaySeconds || 0) * 20)),
-          angle: angle + Number(strike.angleOffset || 0), definition, strike: index + 1,
-        }));
+          angleOffset: Number(strike.angleOffset || 0), definition, strike: index + 1,
+        })));
       }
     } else if (definition.mode === 'campaign_slash') {
       const base = MOVE_BASE_STATS.slash || {};
@@ -3906,6 +3908,16 @@
       definition.bleedStacks = slash.bleedStacks;
       definition.bleedDuration = slash.bleedDurationSeconds;
       definition.itemBleedChance = Number(player.itemStats?.bleedChance || 0);
+      definition.propSweepStyle = 'slash';
+      targetIds = resolveSweep(state, player, definition, angle, emitEvent, random, 0, action.validationState);
+    } else if (definition.mode === 'campaign_knave_blade') {
+      const base = MOVE_BASE_STATS.knave_blade || {};
+      const blade = resolveCampaignKnaveBlade({
+        godMode: godModeActive(state, player),
+        anvilDamage: Number(upgradedStats.damage || 0) - Number(base.damage || 36),
+        anvilRange: Number(upgradedStats.range || 0) - Number(base.range || 96),
+      });
+      Object.assign(definition, blade, { bleedDuration: blade.bleedDurationSeconds, propSweepStyle: 'focused' });
       targetIds = resolveSweep(state, player, definition, angle, emitEvent, random, 0, action.validationState);
     } else if (definition.mode === 'antony_bite') {
       const base = MOVE_BASE_STATS.antony_bite || {};
@@ -3995,11 +4007,12 @@
     } else if (definition.mode === 'double_sweep') {
       const offsets = definition.angleOffsets || [-0.18, 0.18];
       targetIds = resolveSweep(state, player, definition, angle + Number(offsets[0] || 0), emitEvent, random, 0);
-      player.pendingWeaponStrikes = [{
+      const pending = player.pendingWeaponStrikes || (player.pendingWeaponStrikes = []);
+      pending.push({
         dueTick: state.tick + Math.max(1, Math.round(Number(definition.secondDelay || 0.12) * 20)),
-        angle: angle + Number(offsets[1] || 0),
+        angleOffset: Number(offsets[1] || 0),
         definition,
-      }];
+      });
     } else if (definition.mode === 'smite') {
       const result = resolveSmite(state, player, definition, angle, emitEvent, random);
       targetIds = result.targetIds;
@@ -6557,13 +6570,15 @@
       const pending = Array.isArray(player.pendingWeaponStrikes) ? player.pendingWeaponStrikes : [];
       player.pendingWeaponStrikes = pending.filter(strike => {
         if (state.tick < Number(strike.dueTick || 0)) return true;
-        resolveSweep(state, player, strike.definition, strike.angle, emitEvent, random, Number(strike.strike || 1));
+        const angle = Number.isFinite(strike.angleOffset)
+          ? Number(inputs[player.id]?.aimDirection ?? player.aimDirection ?? 0) + strike.angleOffset
+          : strike.angle; // Older room checkpoints stored absolute aim.
+        resolveSweep(state, player, strike.definition, angle, emitEvent, random, Number(strike.strike || 1));
         player.action = 'attack';
         player.actionTick = state.tick;
         player.actionMode = strike.definition.mode;
         player.actionKind = strike.definition.weaponKey;
-        player.aimDirection = strike.angle;
-        emitEvent('PLAYER_ATTACK_FOLLOWUP', { playerId: player.id, weaponKey: strike.definition.weaponKey, aimDirection: strike.angle });
+        emitEvent('PLAYER_ATTACK_FOLLOWUP', { playerId: player.id, roomId: player.roomId, weaponKey: strike.definition.weaponKey, aimDirection: angle });
         return false;
       });
       const pendingProjectiles = Array.isArray(player.pendingWeaponProjectiles) ? player.pendingWeaponProjectiles : [];
@@ -11345,6 +11360,7 @@
     HOLD_TO_CHARGE_MOVES,
     getHeroPrimaryAttack,
     getCampaignWeaponAttack,
+    getCampaignPrimaryAttack,
     // Canonical names. The legacy aliases below remain for saved integrations,
     // but this is the shared campaign authority used by offline and online play.
     applyCampaignHeroProfile: applyNetworkHeroProfile,

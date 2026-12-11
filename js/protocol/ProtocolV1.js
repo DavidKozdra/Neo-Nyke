@@ -22,7 +22,7 @@
   const AUTHORITY_MESSAGE_TYPES = Object.freeze([
     'SERVER_HELLO', 'JOIN_ACCEPTED', 'JOIN_REJECTED', 'LOBBY_STATE', 'MATCH_STARTING',
     'INITIAL_STATE', 'WORLD_SNAPSHOT', 'ENTITY_SPAWNED', 'ENTITY_REMOVED',
-    'GAMEPLAY_EVENT', 'CHAT_MESSAGE', 'PAUSE_STATE', 'FLOOR_TRANSITION', 'RUN_ENDED', 'PLAYER_DISCONNECTED', 'ERROR', 'PONG',
+    'GAMEPLAY_EVENT', 'GAMEPLAY_EVENTS', 'CHAT_MESSAGE', 'PAUSE_STATE', 'FLOOR_TRANSITION', 'RUN_ENDED', 'PLAYER_DISCONNECTED', 'ERROR', 'PONG',
   ]);
 
   const field = (type, options = {}) => ({ type, ...options });
@@ -292,6 +292,7 @@
         // It is optional during the rollout so an empty packed section remains
         // valid for quiet snapshots and bootstrap/full state stays explicit.
         packedDynamic: field('object'),
+        entityPatches: field('object'),
         removedEntityIds: field('array', { required: true, maxLength: 4096 }),
         beamStruggles: field('object', { required: true }),
         floorState: field('nullableObject'),
@@ -323,6 +324,13 @@
         eventId: field('string', { required: true, minLength: 1, maxLength: 96 }),
         eventType: field('string', { required: true, minLength: 1, maxLength: 64 }),
         data: field('object', { required: true }),
+      },
+    },
+    GAMEPLAY_EVENTS: {
+      direction: AUTHORITY_TO_CLIENT,
+      delivery: { reliability: 'reliable', channel: 'gameplay', replaceable: false },
+      fields: {
+        events: field('array', { required: true, minLength: 1, maxLength: 64 }),
       },
     },
     CHAT_MESSAGE: {
@@ -470,6 +478,12 @@
     const definition = DEFINITIONS[message.type];
     if (definition && options.direction && definition.direction !== options.direction) errors.push('message direction is invalid');
     if (definition) errors.push(...validatePayload(message.payload, definition));
+    if (message.type === 'GAMEPLAY_EVENTS' && Array.isArray(message.payload?.events)) {
+      message.payload.events.forEach((event, index) => {
+        errors.push(...validatePayload(event, DEFINITIONS.GAMEPLAY_EVENT)
+          .map(error => `payload.events[${index}]: ${error}`));
+      });
+    }
     const defaultLimit = options.direction === CLIENT_TO_AUTHORITY ? MAX_CLIENT_MESSAGE_BYTES : MAX_AUTHORITY_MESSAGE_BYTES;
     try {
       if (encodedByteLength(message) > (options.maxBytes || defaultLimit)) errors.push('message exceeds byte limit');

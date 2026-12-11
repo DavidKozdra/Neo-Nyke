@@ -659,33 +659,18 @@
   function fireWeaponSweep(damage, range, arc, push, color, options = {}) {
     const angle = Neo.angleToMouse() + Number(options.angleOffset || 0);
     const itemStats = Neo.getItemStats?.() || {};
-    const adjustedRange = range + (Neo.player?.character === 'thorn_knight' ? Math.min(34, Number(itemStats.tagCounts?.bleed || 0) * 3) : 0);
+    const sweep = globalThis.NeoNyke.simulation;
+    const adjustedRange = sweep.getCampaignWeaponSweepRange(range, Neo.player?.character, itemStats.tagCounts?.bleed);
     startPlayerSwing(angle, false);
     Neo.playSfx?.('sword_swing');
     forEachEnemyNearPlayer(adjustedRange, enemy => {
       if (!enemy) return;
-      if (!isWithinRadiusSq(Neo.player.x, Neo.player.y, enemy, adjustedRange)) return;
-      const targetAngle = Neo.angleBetween(Neo.player, enemy);
-      const difference = angleDifferenceAbs(targetAngle, angle);
-      if (difference > arc) return;
+      if (!sweep.isCampaignSweepTarget(Neo.player, enemy, angle, adjustedRange, arc)) return;
       hitEnemy(enemy, damage, angle, push, color, options);
     });
 
     forEachDestructibleNearPlayer(adjustedRange + 32, prop => {
-      if (prop.broken || prop.hidden) return;
-      const potAssist = prop.kind === 'pot';
-      const reachBonus = potAssist ? 24 : 10;
-      const arcBonus = potAssist ? 0.4 : 0.2;
-      const touchingBonus = potAssist ? 30 : 18;
-      if (!isWithinRadiusSq(Neo.player.x, Neo.player.y, prop, adjustedRange, reachBonus)) return;
-      if (potAssist && isWithinRadiusSq(Neo.player.x, Neo.player.y, prop, adjustedRange, 26)) {
-        Neo.damageDestructible(prop, 1);
-        return;
-      }
-      const targetAngle = Neo.angleBetween(Neo.player, prop);
-      const difference = angleDifferenceAbs(targetAngle, angle);
-      const touching = isWithinRadiusSq(Neo.player.x, Neo.player.y, prop, Neo.player.r, touchingBonus);
-      if (!touching && difference > arc + arcBonus) return;
+      if (!sweep.isCampaignSweepProp(Neo.player, prop, angle, adjustedRange, arc)) return;
       Neo.damageDestructible(prop, 1);
     });
   }
@@ -959,20 +944,7 @@
       });
     });
     forEachDestructibleNearPlayer(slash.range + 32, prop => {
-      if (prop.broken || prop.hidden) return;
-      const slashPotAssist = move === 'slash' && prop.kind === 'pot';
-      const destructibleReachBonus = slashPotAssist ? 24 : 8;
-      const destructibleArcBonus = slashPotAssist ? 0.45 : 0.25;
-      const touchingBonus = slashPotAssist ? 32 : 18;
-      if (!isWithinRadiusSq(Neo.player.x, Neo.player.y, prop, slash.range, destructibleReachBonus)) return;
-      if (slashPotAssist && isWithinRadiusSq(Neo.player.x, Neo.player.y, prop, slash.range, 24)) {
-        Neo.damageDestructible(prop, slash.propDamage);
-        return;
-      }
-      const targetAngle = Neo.angleBetween(Neo.player, prop);
-      const difference = angleDifferenceAbs(targetAngle, angle);
-      const touching = isWithinRadiusSq(Neo.player.x, Neo.player.y, prop, Neo.player.r, touchingBonus);
-      if (!touching && difference > slash.arc + destructibleArcBonus) return;
+      if (!globalThis.NeoNyke.simulation.isCampaignSweepProp(Neo.player, prop, angle, slash.range, slash.arc, 'slash')) return;
       Neo.damageDestructible(prop, slash.propDamage);
     });
   }
@@ -2690,11 +2662,7 @@
       });
     });
     forEachDestructibleNearPlayer(swipe.range + 8, prop => {
-      if (prop.broken || prop.hidden) return;
-      if (!isWithinRadiusSq(Neo.player.x, Neo.player.y, prop, swipe.range, 8)) return;
-      const targetAngle = Neo.angleBetween(Neo.player, prop);
-      const diff = angleDifferenceAbs(targetAngle, angle);
-      if (diff > swipe.arc + swipe.propArcBonus) return;
+      if (!globalThis.NeoNyke.simulation.isCampaignSweepProp(Neo.player, prop, angle, swipe.range, swipe.arc, 'focused', swipe.propArcBonus)) return;
       Neo.damageDestructible(prop, swipe.propDamage);
     });
     Neo.spawnParticle({ x: Neo.player.x, y: Neo.player.y, life: 0.22 + swipe.chargeRatio * 0.18, ring: swipe.ringRadius, c: swipe.chargeRatio >= 0.99 ? '#ffd0e6' : '#ff6090' });
@@ -2731,10 +2699,7 @@
       });
     });
     forEachDestructibleNearPlayer(blade.range + 8, prop => {
-      if (prop.broken || prop.hidden) return;
-      if (!isWithinRadiusSq(Neo.player.x, Neo.player.y, prop, blade.range, 8)) return;
-      const targetAngle = Neo.angleBetween(Neo.player, prop);
-      if (angleDifferenceAbs(targetAngle, angle) > blade.arc + blade.propArcBonus) return;
+      if (!globalThis.NeoNyke.simulation.isCampaignSweepProp(Neo.player, prop, angle, blade.range, blade.arc, 'focused', blade.propArcBonus)) return;
       Neo.damageDestructible(prop, blade.propDamage);
     });
     Neo.spawnParticle({ x: Neo.player.x, y: Neo.player.y, life: 0.2, ring: 30, c: '#ff4d6d' });

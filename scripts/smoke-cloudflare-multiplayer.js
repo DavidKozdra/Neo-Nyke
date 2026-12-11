@@ -64,6 +64,7 @@ async function main() {
   const guestContext = await browser.newContext();
   await Promise.all([hostContext, guestContext].map(context => context.addInitScript(apiBase => {
     globalThis.NEO_MULTIPLAYER_API_BASE = apiBase;
+    localStorage.setItem('neonyke:settings', JSON.stringify({ gameplay: { pauseOnBlur: false } }));
   }, `${baseUrl}/api/multiplayer`)));
   await Promise.all([hostContext, guestContext].map(context => (
     context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: baseUrl })
@@ -71,8 +72,12 @@ async function main() {
   const host = await hostContext.newPage();
   const guest = await guestContext.newPage();
   const errors = [];
+  const binaryFrames = { host: 0, guest: 0 };
 
   for (const [name, page] of [['host', host], ['guest', guest]]) {
+    page.on('websocket', socket => socket.on('framereceived', frame => {
+      if (Buffer.isBuffer(frame.payload)) binaryFrames[name] += 1;
+    }));
     page.on('pageerror', error => errors.push(`${name} page error: ${error.message}`));
     page.on('console', message => {
       if (message.type() === 'error') errors.push(`${name} console error: ${message.text()}`);
@@ -124,7 +129,11 @@ async function main() {
           && globalThis.Neo.gameSession.snapshot().gameState?.floorState?.layout?.rooms?.length >= 1
           && Object.values(globalThis.Neo.gameSession.snapshot().gameState?.enemies || {}).some(enemy => !enemy.dead)
           && document.querySelector('#start')?.classList.contains('hidden')
-          && !document.querySelector('#hud')?.classList.contains('hidden')
+          && document.querySelector('#hud')?.classList.contains('hidden')
+          && ['playerStats', 'equipmentSlots', 'coinDisplay'].every(id => {
+            const element = document.getElementById(id);
+            return element && !element.classList.contains('hidden') && getComputedStyle(element).display !== 'none';
+          })
           && !document.querySelector('#actionBar')?.classList.contains('hidden')
         ), undefined, { timeout: 45_000 });
       } catch (error) {
@@ -137,6 +146,10 @@ async function main() {
             livingEnemies: Object.values(snapshot?.gameState?.enemies || {}).filter(enemy => !enemy.dead).length,
             startHidden: document.querySelector('#start')?.classList.contains('hidden') === true,
             hudHidden: document.querySelector('#hud')?.classList.contains('hidden') === true,
+            visibleHudWidgets: ['playerStats', 'equipmentSlots', 'coinDisplay'].filter(id => {
+              const element = document.getElementById(id);
+              return element && !element.classList.contains('hidden') && getComputedStyle(element).display !== 'none';
+            }),
             actionBarHidden: document.querySelector('#actionBar')?.classList.contains('hidden') === true,
           };
         });
@@ -301,21 +314,30 @@ async function main() {
         .filter(candidate => !candidate.dead && candidate.roomId === player.roomId)
         .sort((a, b) => Math.hypot(a.x - player.x, a.y - player.y) - Math.hypot(b.x - player.x, b.y - player.y))[0];
       if (!enemy) throw new Error('No living enemy is available for the browser corpse proof');
-      globalThis.__networkCorpseTargetId = enemy.id;
-      globalThis.__networkCorpseInputTimer = setInterval(() => {
+      const view = globalThis.Neo.multiplayerGameView;
+      globalThis.Neo.__networkCorpseTargetId = enemy.id;
+      globalThis.__networkCorpseControls = { readMovement: view._readMovement, syncLocalAim: view._syncLocalAim };
+      // Supply one coherent held-input source to the normal sampler. A second
+      // timer sending buttons=0 would release the beam between browser samples.
+      view._readMovement = () => {
         const live = globalThis.Neo.gameSession.snapshot();
         const actor = live.gameState?.players?.[live.playerId];
         const target = live.gameState?.enemies?.[enemy.id];
-        if (!actor || !target || target.dead) return;
+        if (!actor || !target || target.dead) return { moveX: 0, moveY: 0 };
         const dx = Number(target.x) - Number(actor.x);
         const dy = Number(target.y) - Number(actor.y);
         const distance = Math.hypot(dx, dy) || 1;
-        globalThis.Neo.gameSession.sendInput({
+        return {
           moveX: distance > 300 ? dx / distance : 0,
           moveY: distance > 300 ? dy / distance : 0,
-          aimDirection: Math.atan2(dy, dx), buttons: 0,
-        });
-      }, 50);
+        };
+      };
+      view._syncLocalAim = () => {
+        const live = globalThis.Neo.gameSession.snapshot();
+        const actor = live.gameState?.players?.[live.playerId];
+        const target = live.gameState?.enemies?.[enemy.id];
+        if (actor && target) view.aimDirection = Math.atan2(target.y - actor.y, target.x - actor.x);
+      };
       return { id: enemy.id, health: Number(enemy.health ?? enemy.hp), maxHealth: Number(enemy.maxHealth ?? enemy.maxHp) };
     });
     await host.waitForFunction(target => {
@@ -385,8 +407,9 @@ async function main() {
     const corpseSpawn = await host.evaluate(target => {
       const neo = globalThis.Neo;
       neo.multiplayerGameView.laserHeld = false;
-      clearInterval(globalThis.__networkCorpseInputTimer);
-      clearInterval(globalThis.__networkCorpseBeamTimer);
+      neo.multiplayerGameView._readMovement = globalThis.__networkCorpseControls.readMovement;
+      neo.multiplayerGameView._syncLocalAim = globalThis.__networkCorpseControls.syncLocalAim;
+      clearInterval(neo.__networkCorpseBeamTimer);
       neo.gameSession.sendInput({ moveX: 0, moveY: 0, aimDirection: 0, buttons: 0 });
       const body = neo.deadBodies.find(candidate => String(candidate.id) === String(target.id)
         || String(candidate.sourceEnemyId) === String(target.id));
@@ -533,8 +556,10 @@ async function main() {
     // list and the ordinary Three.js beam scene must see it; no network renderer
     // is involved in either assertion.
     await host.evaluate(() => globalThis.Neo?.threeRenderer?.setYaw?.(1.137));
+    await host.waitForFunction(() => globalThis.Neo?.multiplayerGameView?._localAbilityReady('love_beam'), undefined, { timeout: 10_000 });
     const fpsAimBeforeLaser = await host.evaluate(() => globalThis.Neo?.getFirstPersonYaw?.());
-    await host.locator('#c').click({ button: 'right', position: { x: 640, y: 360 }, force: true });
+    await host.bringToFront();
+    await host.mouse.down({ button: 'right' });
     await host.waitForFunction(expectedAim => {
       const effects = globalThis.Neo?.activePlayerEffects || [];
       const beams = globalThis.Neo?.threeRenderer?._debug?.().beams || 0;
@@ -555,6 +580,7 @@ async function main() {
       return true;
     }, fpsAimBeforeLaser, { timeout: 10_000 });
     const beamProof = await host.evaluate(() => globalThis.__networkBeamProof);
+    await host.mouse.up({ button: 'right' });
 
     // Gelleh's RMB uses Blade Justice. Prove the remote action becomes the same
     // three ordinary sword objects in the host's 2D/Three.js presentation.
@@ -680,6 +706,7 @@ async function main() {
 
     const report = {
       baseUrl,
+      binaryFrames,
       roomCode,
       copiedRoomCode,
       copiedInviteUrl,
@@ -785,6 +812,7 @@ async function main() {
     report.resultsProof = resultsProof;
     console.log(JSON.stringify(report, null, 2));
     if (!converged || !moved || report.gameViewActive !== true
+      || binaryFrames.host < 1 || binaryFrames.guest < 1
       || report.localMovementSmoothness.movingFrames < 20
       || report.localMovementSmoothness.stallRatio >= 0.1
       || report.localMovementSmoothness.maximumSpeed >= 500
@@ -810,6 +838,17 @@ async function main() {
       || (report.resultsProof.shown && (!report.resultsProof.playAgainVisible || !report.resultsProof.rematched))
       || report.fpsProof.threeRendererCalls < 1 || !report.fpsProof.gameViewActive
       || report.fpsProof.sessionStatus !== 'running' || errors.length) process.exitCode = 1;
+  } catch (error) {
+    const state = await host.evaluate(() => {
+      const snapshot = globalThis.Neo?.gameSession?.snapshot?.();
+      const actor = snapshot?.gameState?.players?.[snapshot.playerId];
+      const enemy = snapshot?.gameState?.enemies?.[globalThis.Neo?.__networkCorpseTargetId];
+      return { status: snapshot?.status, pause: snapshot?.pauseState, tick: snapshot?.gameState?.tick,
+        actor: actor && { x: actor.x, y: actor.y, health: actor.health, downed: actor.downed },
+        enemy: enemy && { type: enemy.type, x: enemy.x, y: enemy.y, health: enemy.health, dead: enemy.dead } };
+    }).catch(() => null);
+    console.error('Browser failure diagnostics:', JSON.stringify({ state, errors }));
+    throw error;
   } finally {
     await Promise.all([hostContext.close(), guestContext.close()]);
     await browser.close();

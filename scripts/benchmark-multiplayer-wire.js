@@ -143,8 +143,12 @@ async function main() {
   const roomIds = authority.simulation.state.floorState.layout.rooms.slice(0, 3).map(room => room.id);
   addBusyRoomState(authority, roomIds);
   const snapshots = [];
-  clientTransport.onMessage((_peerId, message) => {
-    if (message.type === 'WORLD_SNAPSHOT') snapshots.push(message.payload);
+  const wireSizes = [];
+  clientTransport.onMessage((_peerId, message, delivery) => {
+    if (message.type === 'WORLD_SNAPSHOT') {
+      snapshots.push(message.payload);
+      wireSizes.push(delivery.wireBytes);
+    }
   });
 
   authority._publishSnapshot(true);
@@ -184,10 +188,12 @@ async function main() {
   const deltaBaseline = scenarios[3][1];
   scenarios.slice(3).forEach(([name, value]) => printRow(name, value, deltaBaseline));
   const packedDeltaBytes = scenarios[5][1];
+  process.stdout.write(`\nActual compressed frames: bootstrap ${wireSizes[0]} B; delta ${wireSizes.at(-1)} B\n`);
   const gates = {
     scopedBootstrapSmallerThanLegacy: scenarios[1][1] < fullBaseline,
     packedDeltaUnder8KiB: packedDeltaBytes < 8 * 1024,
     packedDeltaSavesAtLeast80Percent: 1 - packedDeltaBytes / deltaBaseline >= 0.8,
+    compressedDeltaSmallerThanJson: wireSizes.at(-1) < packedDeltaBytes,
   };
   process.stdout.write(`\nAcceptance: ${JSON.stringify(gates)}\n`);
   if (process.argv.includes('--enforce') && Object.values(gates).includes(false)) process.exitCode = 1;

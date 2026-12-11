@@ -11,6 +11,18 @@ const {
 } = require('../js/protocol/ProtocolV1');
 
 describe('gameplay protocol v1 runtime validation', () => {
+  test('validates each event in a bounded authority-only batch', () => {
+    const payload = { events: [{ eventId: 'e1', eventType: 'PLAYER_ATTACKED', data: { tick: 20 } }] };
+    const message = createEnvelope('GAMEPLAY_EVENTS', 2, 20, payload);
+    expect(validateEnvelope(message, { direction: AUTHORITY_TO_CLIENT }).ok).toBe(true);
+    expect(validateEnvelope(message, { direction: CLIENT_TO_AUTHORITY }).ok).toBe(false);
+    expect(() => createEnvelope('GAMEPLAY_EVENTS', 2, 20, { events: [] })).toThrow();
+    expect(() => createEnvelope('GAMEPLAY_EVENTS', 2, 20, { events: Array(65).fill(payload.events[0]) })).toThrow();
+    for (const event of [null, {}, { ...payload.events[0], data: [] }, { ...payload.events[0], injected: true }]) {
+      expect(validateEnvelope({ ...message, payload: { events: [event] } }).ok).toBe(false);
+    }
+  });
+
   test('accepts authority-routed scroll discard requests', () => {
     const command = createEnvelope('GAME_COMMAND', 1, 0, {
       command: 'SCROLL_DISCARD', arguments: { scrollKey: 'scroll_ego' },

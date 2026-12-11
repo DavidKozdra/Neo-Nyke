@@ -52,7 +52,7 @@ describe('Durable Object daily usage controls', () => {
   });
 
   test('serializes each authority broadcast only once', () => {
-    expect(server).toContain('const serialized = JSON.stringify(message)');
+    expect(server).toContain('const serialized = encodeMultiplayerMessage(message)');
     expect(server).toContain('this.sendSerialized(peerId, serialized, delivery)');
   });
 

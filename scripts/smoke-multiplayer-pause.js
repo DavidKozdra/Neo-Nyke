@@ -40,6 +40,7 @@ async function readChatLayout(page) {
       return box ? { x: box.x, y: box.y, width: box.width, height: box.height } : null;
     };
     return {
+      compact: matchMedia('(max-height: 780px) and (min-width: 1000px)').matches,
       panel: rect('.coop-lobby__chat'),
       log: rect('#coopLobbyChatLog'),
       input: rect('#coopLobbyChatInput'),
@@ -48,11 +49,18 @@ async function readChatLayout(page) {
   });
   const { panel, log, input, send } = layout;
   if (!panel || !log || !input || !send
-    || panel.height < 215
-    || log.height < 108
+    // The compact desktop layout intentionally uses a shorter chat panel.
+    // Check its readable log and usable composer rather than a retired fixed
+    // desktop height that rejects the default 1280×720 browser viewport.
+    || panel.height < (layout.compact ? 130 : 160)
+    || log.height < (layout.compact ? 48 : 70)
     || input.width < 100
+    || input.height < 38
     || send.width < 60 || send.width > 68
-    || Math.abs(input.y - send.y) > 2) {
+    || Math.abs(input.y - send.y) > 2
+    || log.y + log.height > input.y
+    || input.y + input.height > panel.y + panel.height
+    || send.x + send.width > panel.x + panel.width) {
     throw new Error(`Party chat layout is cramped or wrapped: ${JSON.stringify(layout)}`);
   }
   return layout;

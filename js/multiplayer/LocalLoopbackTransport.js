@@ -12,6 +12,8 @@
   const randomApi = typeof require === 'function' ? require('../simulation/RandomService.js') : browserSimulationApi;
   const { NetworkTransport, normalizeDeliveryOptions } = transportApi;
   const { RandomService } = randomApi;
+  const wireApi = typeof require === 'function' ? require('../protocol/WireCodec.js') : globalThis.NeoNyke.protocol;
+  const { encodeMultiplayerMessage, decodeMultiplayerMessage, multiplayerWireBytes } = wireApi;
 
   class RealNetworkClock {
     now() {
@@ -97,6 +99,7 @@
       // default remains unlimited so existing deterministic transport tests and
       // normal local play retain their previous timing.
       this.bytesPerSecond = Math.max(0, Number(options.bytesPerSecond) || 0);
+      this.enableWireCompression = options.enableWireCompression !== false;
       this.clock = options.clock || new RealNetworkClock();
       const randomService = new RandomService({ matchSeed: options.seed ?? 'local-loopback' });
       this.random = typeof options.random === 'function'
@@ -181,7 +184,7 @@
       return true;
     }
 
-    send(sender, peerId, message, options = {}) {
+    send(sender, peerId, message, options = {}, encoded = null) {
       const delivery = normalizeDeliveryOptions(options);
       const targetId = String(peerId || '');
       const session = this.sessions.get(sender.sessionId);
@@ -189,31 +192,29 @@
       if (!session.peers.has(targetId)) throw new Error(`Peer is not in the local session: ${targetId}`);
       const target = this.transports.get(targetId);
       if (!target) throw new Error(`Unknown local peer: ${targetId}`);
-      const serialized = JSON.stringify(message);
-      const cloned = JSON.parse(serialized);
+      const serialized = encoded ?? encodeMultiplayerMessage(message, { compress: this.enableWireCompression });
       this.metrics.sent += 1;
-      const byteLength = typeof Buffer !== 'undefined'
-        ? Buffer.byteLength(serialized, 'utf8')
-        : new TextEncoder().encode(serialized).byteLength;
+      const byteLength = multiplayerWireBytes(serialized);
       this.metrics.bytes += byteLength;
       if (delivery.reliability === 'unreliable' && this.random() < this.unreliablePacketLoss) {
         this.metrics.dropped += 1;
-        return { queued: false, dropped: true };
+        return { queued: false, dropped: true, wireBytes: byteLength };
       }
-      this._scheduleDelivery(sender.identity.id, target, cloned, delivery, 0, byteLength);
+      this._scheduleDelivery(sender.identity.id, target, serialized, delivery, 0, byteLength);
       if (this.random() < this.duplicateMessageRate) {
         this.metrics.duplicated += 1;
-        this._scheduleDelivery(sender.identity.id, target, cloned, delivery, 1, byteLength);
+        this._scheduleDelivery(sender.identity.id, target, serialized, delivery, 1, byteLength);
       }
-      return { queued: true, dropped: false };
+      return { queued: true, dropped: false, wireBytes: byteLength };
     }
 
     broadcast(sender, message, options = {}) {
       const session = this.sessions.get(sender.sessionId);
       if (!session) throw new Error('Sender is not in a local session');
       const results = [];
+      const encoded = encodeMultiplayerMessage(message, { compress: this.enableWireCompression });
       session.peers.forEach(peerId => {
-        if (peerId !== sender.identity.id) results.push(this.send(sender, peerId, message, options));
+        if (peerId !== sender.identity.id) results.push(this.send(sender, peerId, message, options, encoded));
       });
       return results;
     }
@@ -254,7 +255,7 @@
         }
         if (!target.sessionId) return;
         this.metrics.delivered += 1;
-        target._emit('message', senderPeerId, JSON.parse(JSON.stringify(message)), { ...delivery });
+        target._emit('message', senderPeerId, decodeMultiplayerMessage(message), { ...delivery, wireBytes: byteLength });
       }, delay);
       if (replaceableKey) this.pendingReplaceable.set(replaceableKey, {
         taskId, deliveryAt, transmissionStart, transmissionDone,

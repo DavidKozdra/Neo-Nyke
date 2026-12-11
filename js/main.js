@@ -80,6 +80,8 @@ import './story/campaigns.js';
 import './multiplayer/NetworkTransport.js';
 import './multiplayer/OfflineTransport.js';
 import './multiplayer/OfflineGameSession.js';
+import './vendor/fflate-sync.js';
+import './protocol/WireCodec.js';
 import './multiplayer/LocalLoopbackTransport.js';
 import './protocol/ProtocolV1.js';
 import './multiplayer/LocalMultiplayerSession.js';

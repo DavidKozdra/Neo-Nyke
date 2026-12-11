@@ -3,6 +3,22 @@
 
 Target: the server resolves authoritative outcomes and broadcasts campaign state/events; every browser uses the existing campaign presentation and UI. Multiplayer must not own reduced gameplay content or a second renderer.
 
+## Current verification — 2026-12-11
+
+The existing unit suite and movement/wire benchmarks are insufficient evidence of complete parity. The new `tests/network-melee-parity.test.js` executes campaign attack bodies and compares their hit selection with authoritative outcomes. It exposed and now covers missing Thorn weapon reach, different pot/prop hit geometry, aim-versus-target knockback, the unarmed forged Knave Blade fallback, stale follow-up aim, and lost overlapping charged Katana combos. Primary attack prediction now selects the actual equipped unarmed move through the authority's shared selector. Weapon/Slash/focused prop tests share the campaign hit policy; distinct focused-move cones remain intact.
+
+`npm run multiplayer:combat` adds a reproducible sustained-combat gate: 25 four-player rooms, 24 live campaign enemies per room, repeated P90 commands, 180 measured ticks, 2,500 accepted attacks, and up to 29 live projectiles per room in the final run. High enemy HP and player invulnerability keep the workload active; these are synthetic stress fixtures, not campaign balance. The loopback clock drains delivery between steps, so reported bytes/second measure serialized traffic demand per simulation second, **not** real-time link capacity or a deployed Worker/browser SLO.
+
+The original workload produced 614,026 bytes/player/second. Publication-local signature/packing reuse and acknowledged field-level actor patches reduced this to 187,145. Independent lossless binary compression plus bounded per-tick event batches reduce final encoded traffic to **41,936 bytes/player/second** (93.2% below the original, within the 80 KiB budget). Final local authority p95 is 6.821 ms and outbound processing p95 is 8.339 ms, both below the 25 ms gates. These CPU figures are machine-specific. Patches preserve nested values, field removal, array changes, per-peer ACK baselines/reversions, and full correction. New entities and corpse transitions keep complete records. Build compatibility is now v42 so older clients cannot silently ignore patches, binary frames or event batches.
+
+The new `npm run multiplayer:combat-link` gate exposes congestion that a drained-clock profiler cannot. Before batching, four players fighting 24 enemies on a 250 kbps link received only two world snapshots over 30 seconds, finishing 593 ticks behind while reliable event traffic accumulated. Batching retains every event ID/payload/order and keeps private rejection replies separate. The final constrained scenario delivers 73–75 snapshots per peer, p95 snapshot ages of 209–223 ms, a maximum gap of 855 ms and 56 ms of queued serialization at the end. All 5,693 public events arrive intact and final correction converges every peer. The 1 Mbps case delivers 208–252 snapshots with p95 ages below 100 ms. These links model 110 ms RTT, ±20 ms one-way jitter, 3% unreliable loss and duplicate delivery; they are virtual links, not TCP/production measurements. The slower link remains a degraded presentation mode at about 2.5 Hz snapshots.
+
+Validation on this worktree: 243 Jest suites / 2,133 tests pass; `multiplayer:verify` now includes both sustained combat gates and passes; PWA contract and production build pass. Regression coverage checks exact binary round trips, cold decoder/drop independence, batch boundaries/byte limits, per-event validation, private recipients, event order and duplicate suppression. Client message-type diagnostics now retain at most 512 entries instead of growing throughout a run.
+
+A three-minute simulated combat retention check (one authority plus four Node clients, 24 live enemies, 2,000 attacks, explicit GC every 600 ticks) retained 17.75–19.18 MiB after warm-up. All clients kept exactly 16 snapshot baselines and 512 diagnostic message types and converged at tick 3,601. This bounds those histories in the sampled workload; it is not evidence about long-lived browser GPU/audio resources or deployed Worker memory.
+
+**Still open:** deployed Worker/browser combat soak, complete-run lifecycle and the content blockers below need end-to-end verification. Passing local bandwidth, protocol and movement gates does not certify complete 1:1 multiplayer.
+
 ## Verified shared or repaired
 
 - Campaign renderer and HUD are used by multiplayer; the duplicate network HUD is hidden.
@@ -96,7 +112,7 @@ Target: the server resolves authoritative outcomes and broadcasts campaign state
    - Secret-wall break intent, cover HP, reveals, post-loop green drops, garden nodes and moving pickup/hazard boundary reflection are shared. Remaining named room-projectile dispositions are covered by the broader combat-execution blocker above.
 
 7. **Remaining run services**
-   - XP, canonical level-up gains, coins, floors and revive have authority state. Authority events now update serialized achievement/tutorial/unlock service state; matching clients feed those events into the existing campaign achievement/tutorial presentation. Cloudflare Durable Objects checkpoint the complete serialized simulation and random-stream state every second.
+   - XP, canonical level-up gains, coins, floors and revive have authority state. Authority events now update serialized achievement/tutorial/unlock service state; matching clients feed those events into the existing campaign achievement/tutorial presentation. Cloudflare Durable Objects checkpoint the complete serialized simulation and random-stream state at a 15-second running cadence plus lifecycle/floor/save-revision boundaries.
    - Account-level meta merging and the complete mechanics of every alternate campaign mode still require explicit multiplayer policy; they are not silently written through the legacy single-player save schema.
    - Post-God crown/return now comes from one shared endgame plan. The authority materializes the normal and story choice sets, persists `runLoopIndex` through checkpoints, and regenerates floor one plus the shared three-blue-relic loop choice on return. The first party member to walk onto an authored choice resolves it for the match; that is the explicit multiplayer adapter for campaign's one-hero walk-over choice.
 

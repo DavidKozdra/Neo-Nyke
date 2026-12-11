@@ -52,7 +52,7 @@ function makeTransport(network, id) {
   });
 }
 
-async function createRoom(index, players) {
+async function createRoom(index, players, networkOptions = {}) {
   const roomCode = `PROFILE${index.toString(36).toUpperCase()}`;
   const clock = new VirtualNetworkClock();
   const network = new LocalLoopbackNetwork({
@@ -63,6 +63,7 @@ async function createRoom(index, players) {
     duplicateMessageRate: 0.01,
     bytesPerSecond: 125_000,
     seed: `profile-${index}`,
+    ...networkOptions,
   });
   const authority = new LocalMultiplayerAuthority({
     transport: makeTransport(network, `${roomCode}-authority`),
@@ -88,6 +89,43 @@ async function createRoom(index, players) {
   };
 }
 
+function prepareCombatWorkload(room) {
+  // Use live campaign enemy records and attack commands. High health keeps the
+  // same crowded fight active throughout the sample instead of measuring an
+  // empty room after the first volley. This is synthetic load, not difficulty
+  // balancing or a replacement for a browser/Worker soak.
+  room.authority.step(1);
+  room.clock.runAll();
+  const state = room.authority.simulation.state;
+  const templates = Object.values(state.enemies).filter(enemy => !enemy.dead);
+  if (!templates.length) throw new Error('Combat profiler requires a live campaign encounter');
+  const roomId = Object.values(state.players)[0].roomId;
+  const encounter = state.floorState.encounters[roomId];
+  state.enemies = {};
+  for (let index = 0; index < 24; index += 1) {
+    const enemy = structuredClone(templates[index % templates.length]);
+    const angle = index * Math.PI * 2 / 24;
+    Object.assign(enemy, {
+      id: `profile-enemy-${index}`, roomId,
+      x: 450 + Math.cos(angle) * 230, y: 350 + Math.sin(angle) * 220,
+      health: 1_000_000, maxHealth: 1_000_000,
+    });
+    state.enemies[enemy.id] = enemy;
+  }
+  encounter.enemyIds = Object.keys(state.enemies);
+  Object.values(state.players).forEach(player => {
+    player.ownedWeapons.magenta_p90 = true;
+    player.equippedWeapon = 'magenta_p90';
+    player.invulnerableUntilTick = 1_000_000;
+  });
+  room.combat = { attacks: 0, peakEnemies: 0, peakProjectiles: 0 };
+  const emit = room.authority._queueGameplayEvent.bind(room.authority);
+  room.authority._queueGameplayEvent = (eventType, data) => {
+    if (eventType === 'PLAYER_ATTACKED') room.combat.attacks += 1;
+    return emit(eventType, data);
+  };
+}
+
 function phaseDuration(samples, name, operation) {
   const startedAt = performance.now();
   operation();
@@ -101,6 +139,7 @@ function driveTick(room, tick, samples) {
     room.clients.forEach((client, playerIndex) => {
       const angle = ((tick * 0.15) + playerIndex * (Math.PI / 2)) % (Math.PI * 2);
       client.sendInput({ moveX: Math.cos(angle), moveY: Math.sin(angle), aimDirection: angle, buttons: 0 });
+      if (room.combat && tick % 6 === 0) client.sendAction('ATTACK', angle);
     });
   });
   phaseDuration(samples, 'inboundDelivery', () => room.clock.runAll());
@@ -109,6 +148,10 @@ function driveTick(room, tick, samples) {
   const authorityMs = performance.now() - authorityStartedAt;
   samples.authority.push(authorityMs);
   room.authoritySamples.push(authorityMs);
+  if (room.combat) {
+    room.combat.peakEnemies = Math.max(room.combat.peakEnemies, Object.keys(room.authority.simulation.state.enemies).length);
+    room.combat.peakProjectiles = Math.max(room.combat.peakProjectiles, Object.keys(room.authority.simulation.state.projectiles).length);
+  }
   phaseDuration(samples, 'outboundDelivery', () => room.clock.runAll());
 }
 
@@ -127,13 +170,15 @@ async function main() {
   const players = option('players', 4, 1, 4);
   const ticks = option('ticks', 180, 20, 10_000);
   const enforce = process.argv.includes('--enforce');
+  const combat = process.argv.includes('--combat');
   const beforeMemory = process.memoryUsage();
   const startedAt = performance.now();
   const instances = await Promise.all(Array.from({ length: rooms }, (_unused, index) => createRoom(index, players)));
+  if (combat) instances.forEach(prepareCombatWorkload);
   const admissionMs = performance.now() - startedAt;
   const samples = { input: [], inboundDelivery: [], authority: [], outboundDelivery: [] };
   for (let tick = 0; tick < ticks; tick += 1) instances.forEach(room => driveTick(room, tick, samples));
-  instances.forEach(room => verifyRoom(room, ticks));
+  instances.forEach(room => verifyRoom(room, ticks + (combat ? 1 : 0)));
   const afterMemory = process.memoryUsage();
   const network = instances.reduce((total, room) => {
     const metrics = room.network.getMetrics();
@@ -165,6 +210,13 @@ async function main() {
     playersPerRoom: players,
     totalPlayers: rooms * players,
     ticksPerRoom: ticks,
+    workload: combat ? 'sustained-combat' : 'movement',
+    ...(combat ? { combat: {
+      enemiesPerRoom: 24,
+      acceptedAttacks: instances.reduce((sum, room) => sum + room.combat.attacks, 0),
+      peakProjectilesPerRoom: Math.max(...instances.map(room => room.combat.peakProjectiles)),
+      allRoomsExercisedCombat: instances.every(room => room.combat.attacks > 0 && room.combat.peakProjectiles > 0 && room.combat.peakEnemies >= 24),
+    } } : {}),
     admissionMs: Number(admissionMs.toFixed(1)),
     phases,
     bottleneck,
@@ -184,6 +236,7 @@ async function main() {
       outboundP95Under25Ms: phases.outboundDelivery.p95Ms < 25,
       bandwidthPerPlayerUnder80KiB: Math.round(network.bytes / logicalSeconds / (rooms * players)) < 80 * 1024,
       converged: true,
+      ...(combat ? { allRoomsExercisedCombat: instances.every(room => room.combat.attacks > 0 && room.combat.peakProjectiles > 0 && room.combat.peakEnemies >= 24) } : {}),
     },
   };
   process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
@@ -197,4 +250,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { percentile, summarize, phaseDuration };
+module.exports = { percentile, summarize, phaseDuration, prepareCombatWorkload, createRoom, driveTick, verifyRoom };

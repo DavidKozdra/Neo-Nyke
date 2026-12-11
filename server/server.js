@@ -16,6 +16,8 @@ import '../js/simulation/NetworkCombatSystem.js';
 import '../js/simulation/CampaignSimulation.js';
 import '../js/multiplayer/NetworkTransport.js';
 import '../js/protocol/ProtocolV1.js';
+import '../js/vendor/fflate-sync.js';
+import '../js/protocol/WireCodec.js';
 import '../js/multiplayer/LocalMultiplayerSession.js';
 const { resolveCampaignEnemyDifficulty } = globalThis.NeoNyke?.simulation || {};
 
@@ -76,6 +78,7 @@ const protocolApi = globalThis.NeoNyke?.protocol || {};
 const { NetworkTransport } = multiplayerApi;
 const { MultiplayerRoomAuthority } = multiplayerApi;
 const { getDeliveryIntent, MAX_CLIENT_MESSAGE_BYTES = 16 * 1024 } = protocolApi;
+const { encodeMultiplayerMessage, multiplayerWireBytes } = protocolApi;
 const { GameState } = globalThis.NeoNyke?.simulation || {};
 
 function normalizeRoomCode(value) {
@@ -228,25 +231,26 @@ class DurableObjectRoomTransport extends NetworkTransport {
   }
 
   send(peerId, message, delivery = {}) {
-    return this.sendSerialized(peerId, JSON.stringify(message), delivery);
+    return this.sendSerialized(peerId, encodeMultiplayerMessage(message), delivery);
   }
 
   sendSerialized(peerId, serialized, delivery = {}) {
     const peer = this.peers.get(String(peerId));
+    const wireBytes = multiplayerWireBytes(serialized);
     // Socket close delivery and the 20 Hz room timer can race by one turn.
     // Treat that ordinary stale-recipient window as a dropped delivery so one
     // departing browser can never abort the authoritative tick for its room.
     // The WebSocket close/error handler remains responsible for detach and the
     // reconnect reservation.
     if (!peer || peer.socket.readyState !== 1) {
-      return { queued: false, dropped: true, reason: 'peer-unavailable' };
+      return { queued: false, dropped: true, reason: 'peer-unavailable', wireBytes };
     }
     const bufferedAmount = Math.max(0, Number(peer.socket.bufferedAmount) || 0);
     this.metrics.maxBufferedBytes = Math.max(this.metrics.maxBufferedBytes, bufferedAmount);
     if (bufferedAmount >= SLOW_CLIENT_BUFFER_CLOSE_BYTES) {
       this.metrics.slowClientDisconnects += 1;
       this.disconnectPeer(peerId, 'slow-client');
-      return { queued: false, dropped: true, reason: 'slow-client' };
+      return { queued: false, dropped: true, reason: 'slow-client', wireBytes };
     }
     const channel = String(delivery?.channel || 'control');
     const pendingKey = `${peerId}|${channel}`;
@@ -255,15 +259,15 @@ class DurableObjectRoomTransport extends NetworkTransport {
       // bounds the server-side queue until the receiver catches up.
       this.pendingReplaceable.set(pendingKey, serialized);
       this.metrics.coalescedSnapshots += 1;
-      return { queued: true, dropped: true, reason: 'coalesced' };
+      return { queued: true, dropped: true, reason: 'coalesced', wireBytes };
     }
     this.pendingReplaceable.delete(pendingKey);
     peer.socket.send(serialized);
-    return { queued: true, dropped: false };
+    return { queued: true, dropped: false, wireBytes };
   }
 
   broadcast(message, delivery = {}) {
-    const serialized = JSON.stringify(message);
+    const serialized = encodeMultiplayerMessage(message);
     const results = [];
     this.peers.forEach((_peer, peerId) => {
       try { results.push(this.sendSerialized(peerId, serialized, delivery)); } catch { /* disconnect cleanup handles stale sockets */ }

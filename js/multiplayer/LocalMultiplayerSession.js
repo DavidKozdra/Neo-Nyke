@@ -36,12 +36,14 @@
     CLIENT_TO_AUTHORITY,
     AUTHORITY_TO_CLIENT,
     MAX_CLIENT_MESSAGE_BYTES,
+    MAX_AUTHORITY_MESSAGE_BYTES,
+    encodedByteLength,
     validateEnvelope,
     createEnvelope,
     getDeliveryIntent,
   } = protocolApi;
 
-  const LOCAL_BUILD_VERSION = '1.0.0-campaign-parity-v40';
+  const LOCAL_BUILD_VERSION = '1.0.0-campaign-parity-v42';
   const LOCAL_GENERATION_VERSION = 1;
   const LOCAL_CONTENT_HASH = CAMPAIGN_CONTENT_VERSION || 'shared-neo-campaign-parity-v30';
   const LOCAL_CONTENT_VERSION = CAMPAIGN_CONTENT_VERSION || 'shared-neo-campaign-parity-v30';
@@ -79,11 +81,12 @@
     'swinging', 'swingCooldownUntilTick', 'swingsLeft',
     'dead', 'downed', 'deathTick', 'actionTick', '_lastHitAngle', 'lastHitAngle',
   ]);
+  const PACKED_ENEMY_TRANSFORM_FIELDS = new Set(['x', 'y', 'vx', 'vy', 'angle']);
 
   function snapshotEntitySignature(collection, entity) {
     if (!PACKED_DYNAMIC_COLLECTIONS.includes(collection)) return JSON.stringify(entity);
     const omitted = collection === 'enemies'
-      ? new Set(['x', 'y', 'vx', 'vy', 'angle'])
+      ? PACKED_ENEMY_TRANSFORM_FIELDS
       : PACKED_DYNAMIC_FIELDS;
     return JSON.stringify(Object.fromEntries(Object.entries(entity)
       .filter(([key]) => !omitted.has(key))));
@@ -95,6 +98,36 @@
       room.hazards?.forEach(hazard => { delete hazard.statusTick; });
     });
     return snapshot;
+  }
+
+  function snapshotMetadataPatch(previous, next) {
+    const set = {};
+    const remove = [];
+    const merge = {};
+    Object.keys(next).forEach(key => {
+      if (JSON.stringify(previous[key]) === JSON.stringify(next[key])) return;
+      if (previous[key] && next[key] && typeof previous[key] === 'object' && typeof next[key] === 'object'
+        && Array.isArray(previous[key]) === Array.isArray(next[key])) {
+        merge[key] = snapshotMetadataPatch(previous[key], next[key]);
+      } else set[key] = next[key];
+    });
+    Object.keys(previous).forEach(key => {
+      if (!Object.prototype.hasOwnProperty.call(next, key)) remove.push(key);
+    });
+    if (Array.isArray(next) && previous.length !== next.length) set.length = next.length;
+    return {
+      ...(Object.keys(set).length ? { set } : {}),
+      ...(remove.length ? { remove } : {}),
+      ...(Object.keys(merge).length ? { merge } : {}),
+    };
+  }
+
+  function applySnapshotMetadataPatch(entity, patch) {
+    Object.assign(entity, cloneSerializable(patch.set || {}));
+    (patch.remove || []).forEach(key => { delete entity[key]; });
+    Object.entries(patch.merge || {}).forEach(([key, child]) => {
+      if (entity[key] && typeof entity[key] === 'object') applySnapshotMetadataPatch(entity[key], child);
+    });
   }
 
   function scopedSnapshotEntities(source = {}, roomId) {
@@ -1199,6 +1232,14 @@
 
     _flushGameplayEvents() {
       const events = this.pendingGameplayEvents.splice(0);
+      let batch = [];
+      let batchBytes = 0;
+      const flush = () => {
+        if (batch.length === 1) this._broadcast('GAMEPLAY_EVENT', batch[0]);
+        else if (batch.length) this._broadcast('GAMEPLAY_EVENTS', { events: batch });
+        batch = [];
+        batchBytes = 0;
+      };
       events.forEach(event => {
         const payload = {
           eventId: this.simulation.state.allocateEntityId('event'),
@@ -1206,15 +1247,25 @@
           data: event.data,
         };
         if (event.eventType === 'ACTION_REJECTED' && event.data?.playerId) {
+          // Keep private replies out of public batches and preserve ordering
+          // across that boundary. Every event keeps its own identity and data.
+          flush();
           const recipient = Array.from(this.playerIdByPeer.entries())
             .find(([, playerId]) => playerId === event.data.playerId)?.[0];
           if (recipient) this._send(recipient, 'GAMEPLAY_EVENT', payload);
           else this._broadcast('GAMEPLAY_EVENT', payload);
         } else {
-          this._broadcast('GAMEPLAY_EVENT', payload);
+          const eventBytes = encodedByteLength(payload);
+          // Leave envelope headroom and never make individually legal events
+          // exceed the protocol byte limit just because they share a tick.
+          if (batchBytes + eventBytes > MAX_AUTHORITY_MESSAGE_BYTES - 1024) flush();
+          batch.push(payload);
+          batchBytes += eventBytes + 1;
+          if (batch.length === 64) flush();
         }
         this.metrics.gameplayEvents += 1;
       });
+      flush();
     }
 
     _startMatch() {
@@ -1496,6 +1547,16 @@
       const floorSignature = JSON.stringify(snapshotFloorState(this.simulation.state.floorState));
       const bossSignature = JSON.stringify(this.simulation.state.bossState || null);
       const recipients = recipientPeerIds || Array.from(this.playerIdByPeer.keys());
+      // All recipients see the same immutable tick. Scan/sign each entity and
+      // pack each occupied room once, while retaining each peer's own ACK
+      // baseline, removals and delivery cadence. These caches live for only this
+      // publication: in-place gameplay mutations must be visible next time.
+      const entries = Object.fromEntries(SNAPSHOT_ENTITY_COLLECTIONS.map(collection => [
+        collection, Object.entries(this.simulation.state[collection] || {}),
+      ]));
+      const signatures = Object.fromEntries(SNAPSHOT_ENTITY_COLLECTIONS.map(collection => [collection, new Map()]));
+      const packedByRoom = new Map();
+      const metadataPatches = new Map();
       recipients.forEach(peerId => {
         const playerId = this.playerIdByPeer.get(peerId);
         const player = this.simulation.state.players[playerId];
@@ -1540,18 +1601,34 @@
         this.lastSnapshotRoomByPlayer[playerId] = player.roomId;
         const nextSignatures = {};
         const scoped = {};
+        const entityPatches = {};
         const scopedRemovedEntityIds = new Set();
         SNAPSHOT_ENTITY_COLLECTIONS.forEach(collection => {
           const previous = previousSignatures?.[collection] || {};
           const next = {};
           const changed = {};
-          Object.entries(this.simulation.state[collection] || {}).forEach(([entityId, entity]) => {
+          entries[collection].forEach(([entityId, entity]) => {
             if (this.enableSnapshotPacking && collection !== 'players' && entity?.roomId !== player.roomId) return;
-            const signature = this.enableSnapshotPacking
-              ? snapshotEntitySignature(collection, entity)
-              : JSON.stringify(entity);
+            if (!signatures[collection].has(entityId)) signatures[collection].set(entityId, this.enableSnapshotPacking
+              ? snapshotEntitySignature(collection, entity) : JSON.stringify(entity));
+            const signature = signatures[collection].get(entityId);
             next[entityId] = signature;
-            if (clientFull || previous[entityId] !== signature) changed[entityId] = cloneSerializable(entity);
+            if (clientFull || previous[entityId] !== signature) {
+              if (this.enableSnapshotPacking && !clientFull && previous[entityId]
+                && (collection === 'players' || collection === 'enemies')) {
+                const key = `${collection}:${entityId}`;
+                const cached = metadataPatches.get(key) || new Map();
+                if (!cached.has(previous[entityId])) cached.set(previous[entityId], snapshotMetadataPatch(JSON.parse(previous[entityId]), JSON.parse(signature)));
+                metadataPatches.set(key, cached);
+                const patch = cached.get(previous[entityId]);
+                // Retain a complete corpse record for the death transition.
+                if (collection === 'enemies' && Object.prototype.hasOwnProperty.call(patch.set || {}, 'dead')) {
+                  changed[entityId] = cloneSerializable(entity);
+                } else {
+                  (entityPatches[collection] || (entityPatches[collection] = {}))[entityId] = patch;
+                }
+              } else changed[entityId] = cloneSerializable(entity);
+            }
           });
           if (!clientFull) Object.keys(previous).forEach(entityId => {
             if (!Object.prototype.hasOwnProperty.call(next, entityId)) scopedRemovedEntityIds.add(entityId);
@@ -1559,14 +1636,15 @@
           nextSignatures[collection] = next;
           scoped[collection] = changed;
         });
-        const packedDynamic = this.enableSnapshotPacking && !clientFull
-          ? packDynamicEntities(scopedSnapshotEntities(
+        if (this.enableSnapshotPacking && !clientFull && !packedByRoom.has(player.roomId)) {
+          packedByRoom.set(player.roomId, packDynamicEntities(scopedSnapshotEntities(
             Object.fromEntries(PACKED_DYNAMIC_COLLECTIONS.map(collection => [
               collection, this.simulation.state[collection] || {},
             ])),
             player.roomId,
-          ))
-          : undefined;
+          )));
+        }
+        const packedDynamic = this.enableSnapshotPacking && !clientFull ? packedByRoom.get(player.roomId) : undefined;
         const previousFloorSignature = this.snapshotFloorSignatureByPeer.get(peerId) ?? this.snapshotFloorSignature;
         const previousBossSignature = this.snapshotBossSignatureByPeer.get(peerId) ?? this.snapshotBossSignature;
         const floorChanged = floorSignature !== previousFloorSignature;
@@ -1581,6 +1659,7 @@
           full: clientFull,
           lastProcessedInput: { [playerId]: this.lastSimulatedInput[playerId] ?? -1 },
           entities: scoped,
+          ...(Object.keys(entityPatches).length ? { entityPatches } : {}),
           ...(packedDynamic ? { packedDynamic } : {}),
           removedEntityIds: Array.from(scopedRemovedEntityIds),
           beamStruggles: cloneSerializable(this.simulation.state.beamStruggles || {}),
@@ -1597,13 +1676,13 @@
           ? { reliability: 'reliable', channel: 'snapshot', replaceable: false }
           : getDeliveryIntent('WORLD_SNAPSHOT');
         this._send(peerId, 'WORLD_SNAPSHOT', payload, delivery);
-        const serializedPayload = JSON.stringify(payload);
-        const encodedBytes = typeof Buffer !== 'undefined'
+        const deliveryResult = this.lastDeliveryResultByPeer.get(peerId);
+        const serializedPayload = deliveryResult?.wireBytes == null ? JSON.stringify(payload) : '';
+        const encodedBytes = deliveryResult?.wireBytes ?? (typeof Buffer !== 'undefined'
           ? Buffer.byteLength(serializedPayload, 'utf8')
-          : new TextEncoder().encode(serializedPayload).byteLength;
+          : new TextEncoder().encode(serializedPayload).byteLength);
         this.metrics.snapshotBytes += encodedBytes;
         this.metrics.maxSnapshotBytes = Math.max(this.metrics.maxSnapshotBytes, encodedBytes);
-        const deliveryResult = this.lastDeliveryResultByPeer.get(peerId);
         if (deliveryResult?.dropped) {
           this.metrics.droppedSnapshots += 1;
         } else {
@@ -1883,6 +1962,7 @@
         if (this.seenReliableSequences.size > 512) this.seenReliableSequences.delete(this.seenReliableSequences.values().next().value);
       }
       this.receivedTypes.push(message.type);
+      if (this.receivedTypes.length > 512) this.receivedTypes.splice(0, this.receivedTypes.length - 512);
       switch (message.type) {
         case 'SERVER_HELLO':
           if (!['running', 'ended'].includes(this.status)) this.status = 'handshaking';
@@ -1917,7 +1997,7 @@
           this.snapshotStateHistory.clear();
           this.status = 'running';
           break;
-        case 'WORLD_SNAPSHOT': this._applySnapshot(message.payload); break;
+        case 'WORLD_SNAPSHOT': this._applySnapshot(message.payload, delivery.wireBytes); break;
         case 'PONG': {
           const now = Math.max(0, this.transport.network?.clock?.now?.() ?? Date.now());
           const rtt = Math.max(0, now - Number(message.payload.clientTime ?? now));
@@ -1939,21 +2019,25 @@
           break;
         }
         case 'GAMEPLAY_EVENT':
-          this.gameplayEvents.push(cloneSerializable(message.payload));
-          if (this.gameplayEvents.length > 128) this.gameplayEvents.splice(0, this.gameplayEvents.length - 128);
-          if (message.payload.eventType === 'PLAYER_RECONNECTED') {
-            const playerId = message.payload.data?.playerId;
+        case 'GAMEPLAY_EVENTS': {
+          const events = message.type === 'GAMEPLAY_EVENTS' ? message.payload.events : [message.payload];
+          events.forEach(event => {
+            this.gameplayEvents.push(cloneSerializable(event));
+            if (event.eventType !== 'PLAYER_RECONNECTED') return;
+            const playerId = event.data?.playerId;
             const player = this.state?.players?.[playerId];
             this._recordConnectionNotice({
-              noticeId: `reconnected-${message.sequence}`,
+              noticeId: `reconnected-${event.eventId}`,
               playerId,
               displayName: player?.displayName || playerId || 'Player',
               slotIndex: player?.slotIndex,
               kind: 'reconnected',
               message: `${player?.displayName || 'Player'} reconnected.`,
             });
-          }
+          });
+          if (this.gameplayEvents.length > 128) this.gameplayEvents.splice(0, this.gameplayEvents.length - 128);
           break;
+        }
         case 'CHAT_MESSAGE':
           this.chatMessages.push(cloneSerializable(message.payload));
           if (this.chatMessages.length > 64) this.chatMessages.splice(0, this.chatMessages.length - 64);
@@ -2005,7 +2089,7 @@
       return this.transport.leaveSession?.(reason);
     }
 
-    _applySnapshot(snapshot) {
+    _applySnapshot(snapshot, wireBytes) {
       if (snapshot.snapshotSequence <= this.latestSnapshotSequence) return;
       const expectedSequence = this.latestSnapshotSequence + 1;
       const rebasedSnapshot = !snapshot.full && snapshot.baselineSequence !== this.latestSnapshotSequence;
@@ -2039,9 +2123,9 @@
       this.latestSnapshotAgeMs = Math.max(0, Math.min(1000, hasClockEstimate
         ? receivedAt - (Number(snapshot.serverSentAt ?? receivedAt) - Number(this.diagnostics.clockOffsetMs || 0))
         : Number(this.diagnostics.rttMs || 0) / 2));
-      const snapshotBytes = typeof Buffer !== 'undefined'
+      const snapshotBytes = wireBytes ?? (typeof Buffer !== 'undefined'
         ? Buffer.byteLength(JSON.stringify(snapshot), 'utf8')
-        : new TextEncoder().encode(JSON.stringify(snapshot)).byteLength;
+        : new TextEncoder().encode(JSON.stringify(snapshot)).byteLength);
       const intervalMs = this.diagnostics.lastSnapshotAt
         ? Math.max(0, receivedAt - this.diagnostics.lastSnapshotAt)
         : 0;
@@ -2068,6 +2152,11 @@
         const changed = cloneSerializable(snapshot.entities[collection] || {});
         if (snapshot.full) this.state[collection] = changed;
         else Object.assign(this.state[collection] || (this.state[collection] = {}), changed);
+        if (!snapshot.full) Object.entries(snapshot.entityPatches?.[collection] || {}).forEach(([id, patch]) => {
+          const entity = this.state[collection]?.[id];
+          if (!entity) return;
+          applySnapshotMetadataPatch(entity, patch);
+        });
       });
       if (snapshot.packedDynamic) unpackDynamicEntities(this.state, snapshot.packedDynamic);
       (snapshot.removedEntityIds || []).forEach(entityId => {

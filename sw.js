@@ -556,7 +556,7 @@ const KOZ_PWA_CONFIG = {
     },
     {
       "url": "/js/game/combat.js",
-      "revision": "a124ea4e6b0f613a954d07fa43cd08bb5c139778f214aed33ca3e6b7d5a5c537"
+      "revision": "8b782d6212a40be6137c84626d7dfe135cb4b337e9261bf958fd2395322d6ac7"
     },
     {
       "url": "/js/game/enemies.js",
@@ -600,7 +600,7 @@ const KOZ_PWA_CONFIG = {
     },
     {
       "url": "/js/main.js",
-      "revision": "545e42a8c6ce34f06fd9728a912b54e103ab19ba5dbfc2b362641443fa2a765f"
+      "revision": "beabde075f9c8de3983ec40adca1a82d58f69aea196f5676a5ca7f6ac449595d"
     },
     {
       "url": "/js/multiplayer/BrowserMultiplayerSession.js",
@@ -608,15 +608,15 @@ const KOZ_PWA_CONFIG = {
     },
     {
       "url": "/js/multiplayer/CloudflareWebSocketTransport.js",
-      "revision": "9df2f4217d43453e7e26b5b82fd04c9c6f21bb833c14aae28970db4ae3069e03"
+      "revision": "1c3c9af66c8fe5e3e2c37cd905cd04791b59b13ef09f4bfd10390213e5add2dc"
     },
     {
       "url": "/js/multiplayer/LocalLoopbackTransport.js",
-      "revision": "b53a2a1c5156a0f32ab2085ec2c1bb33dc5de41bbec310d12c12da9e5368655b"
+      "revision": "48162e6e9cdb28cf585a445baaad2362670d59ad7bcfc327f6fe42b30d769f8f"
     },
     {
       "url": "/js/multiplayer/LocalMultiplayerSession.js",
-      "revision": "37f5ac51d11fa2af370abef1835a264cac52c579412da67b7235455afd37b7b6"
+      "revision": "0e6ef4e76f08f4ff1415914c872dfddddb6731ad458ec3a0905dc473d6983459"
     },
     {
       "url": "/js/multiplayer/MultiplayerInviteLink.js",
@@ -636,11 +636,15 @@ const KOZ_PWA_CONFIG = {
     },
     {
       "url": "/js/protocol/ProtocolV1.js",
-      "revision": "3da19e66482a6420e78113c3deaaf886caa520e663e5e70981aa4eee21a4412f"
+      "revision": "790686904227abb5d177942ce5fe18cfb724c987456e141d0b90babcb28069f0"
+    },
+    {
+      "url": "/js/protocol/WireCodec.js",
+      "revision": "e8555b23311ba3542552ed9147798a749a1f68e771ee2cf29415f07b2d617741"
     },
     {
       "url": "/js/rendering/NetworkGameView.js",
-      "revision": "953e76b965c752f51a20d562dcec5b0a9edfd75e16fe0c3c571be14bf4334286"
+      "revision": "e73fb0ed2ac07d16d77932f4a38bcb27d0d64c78feac5d904622dcba6dc16e22"
     },
     {
       "url": "/js/simulation/CampaignMovementRules.js",
@@ -672,7 +676,7 @@ const KOZ_PWA_CONFIG = {
     },
     {
       "url": "/js/simulation/NetworkCombatSystem.js",
-      "revision": "c5d1daa7d107b80f881e880852b65e05fdc2b0c9bd6d586483fc1526da0b27d6"
+      "revision": "d1fe232ce654b2854333f15d997083bd33a81d1113e3b202a5806ff40c318f99"
     },
     {
       "url": "/js/simulation/RandomService.js",
@@ -772,7 +776,7 @@ const KOZ_PWA_CONFIG = {
     },
     {
       "url": "/js/simulation/SharedHitResolutionSystem.js",
-      "revision": "40b4d70b5c4098afefd7fef6c22d9521bfed599f6464fc4f34fcdc5deacc8db6"
+      "revision": "2e11cbe2c927cc3ac9cbb737c209470ce447e98ce6d96f44376887c132f620fc"
     },
     {
       "url": "/js/simulation/SharedInventorySystem.js",
@@ -929,6 +933,10 @@ const KOZ_PWA_CONFIG = {
     {
       "url": "/js/ui/unlock-banner.js",
       "revision": "92d317d68925f6e5149e43deb095090f7eef1bb8cdcc5a46187d7aaeb1b2e29d"
+    },
+    {
+      "url": "/js/vendor/fflate-sync.js",
+      "revision": "96c5b65448e2d6d9bb1f2a2cdf247f26df6e0524c30419d052a1d618b85cbb9a"
     },
     {
       "url": "/js/vendor/koz-engine.browser-bundle.js",
@@ -1201,14 +1209,14 @@ const KOZ_PWA_CONFIG = {
   "optionalConcurrency": 2,
   "warmOptionalOnInstall": false,
   "manifestSummary": {
-    "entries": 297,
-    "bytes": 56891065,
-    "criticalEntries": 237,
-    "criticalBytes": 13925080,
+    "entries": 299,
+    "bytes": 56911662,
+    "criticalEntries": 239,
+    "criticalBytes": 13945677,
     "optionalEntries": 60,
     "optionalBytes": 42965985
   },
-  "version": "0a72bebe567043e8"
+  "version": "086b64d690d07e3a"
 };
 
 importScripts("/js/vendor/koz-pwa-service-worker-runtime.js");

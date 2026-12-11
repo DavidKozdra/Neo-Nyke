@@ -57,6 +57,48 @@ async function createRunningHarness(networkOptions = {}, authorityOptions = {}) 
 }
 
 describe('LocalLoopbackTransport', () => {
+  test('batches tick events without changing order, private recipients, data or duplicate suppression', async () => {
+    const { clock, authority, clientA, clientB, clientATransport } = await createRunningHarness({
+      unreliablePacketLoss: 0, duplicateMessageRate: 1,
+    });
+    clientA.gameplayEvents = [];
+    clientB.gameplayEvents = [];
+    const batches = [];
+    clientATransport.onMessage((_peer, message) => {
+      if (message.type === 'GAMEPLAY_EVENTS') batches.push(message.payload.events);
+    });
+    const data = index => ({ index, nested: { positions: [1.25, null, '🗡️'] } });
+    for (let index = 0; index < 65; index++) authority._queueGameplayEvent('BATCH_PROBE', data(index));
+    authority._queueGameplayEvent('ACTION_REJECTED', { playerId: clientA.playerId, reason: 'test-private' });
+    for (let index = 65; index < 68; index++) authority._queueGameplayEvent('BATCH_PROBE', data(index));
+    authority._flushGameplayEvents();
+    clock.runAll();
+    expect(batches.map(batch => batch.length)).toEqual([64, 64, 3, 3]);
+    expect(clientA.gameplayEvents).toHaveLength(69);
+    expect(clientA.gameplayEvents[65].eventType).toBe('ACTION_REJECTED');
+    expect(clientB.gameplayEvents).toHaveLength(68);
+    expect(clientA.gameplayEvents.filter(event => event.eventType !== 'ACTION_REJECTED')).toEqual(clientB.gameplayEvents);
+    clientB.gameplayEvents.forEach((event, index) => expect(event.data).toEqual({ ...data(index), tick: 0 }));
+    expect(new Set(clientA.gameplayEvents.map(event => event.eventId)).size).toBe(69);
+  });
+
+  test('splits large event batches at the byte limit and bounds diagnostic message history', async () => {
+    const { clock, authority, clientA } = await createRunningHarness({ duplicateMessageRate: 0 });
+    clientA.gameplayEvents = [];
+    const blob = '🗡️'.repeat(12_000);
+    for (let index = 0; index < 6; index++) authority._queueGameplayEvent('LARGE_PROBE', { index, blob });
+    authority._flushGameplayEvents();
+    clock.runAll();
+    expect(clientA.gameplayEvents.map(event => event.data.blob)).toEqual(Array(6).fill(blob));
+    for (let index = 0; index < 600; index++) {
+      clientA._onMessage(clientA.authorityPeerId, createEnvelope('PONG', 10_000 + index, 0, {
+        nonce: 'history-probe', clientTime: 0, serverTick: 0,
+      }), { reliability: 'reliable' });
+    }
+    expect(clientA.receivedTypes).toHaveLength(512);
+    expect(clientA.errors).toEqual([]);
+  });
+
   test('preserves reliable order under jitter and simulates duplication', async () => {
     const clock = new VirtualNetworkClock();
     const network = new LocalLoopbackNetwork({
@@ -753,6 +795,64 @@ describe('protocol-driven local multiplayer session', () => {
     expect(clientA.state.projectiles[projectile.id]).toEqual(expect.objectContaining({ x: 12.5 + player.x, kind: 'death_ball' }));
   });
 
+  test('patches nested actor state against each ACK baseline, including deletions, arrays and reversions', async () => {
+    const { clock, authority, clientA, clientB, clientATransport } = await createRunningHarness({
+      latencyMs: 0, jitterMs: 0, unreliablePacketLoss: 0, duplicateMessageRate: 0,
+    });
+    const player = authority.simulation.state.players[clientA.playerId];
+    player.pendingWeaponStrikes = [
+      { dueTick: 10, definition: { damage: 10, range: 80 } },
+      { dueTick: 12, definition: { damage: 10, range: 80 } },
+    ];
+    player.statuses = { fire: { stacks: 2, duration: 5, ownerId: 'old-owner' } };
+    player.weaponBeamChannel = { untilTick: 20 };
+    authority.sendFullCorrection();
+    clock.runAll();
+    const snapshots = [];
+    const send = clientATransport.send.bind(clientATransport);
+    clientATransport.send = (peerId, message, delivery) => message.type === 'SNAPSHOT_ACK'
+      ? undefined : send(peerId, message, delivery);
+    clientATransport.onMessage((_peer, message) => {
+      if (message.type === 'WORLD_SNAPSHOT') snapshots.push(message.payload);
+    });
+    const expectActor = client => {
+      const actor = client.state.players[player.id];
+      // Packed transforms add legacy renderer aliases (health/radius/etc.).
+      expect(actor).toMatchObject(JSON.parse(JSON.stringify(player)));
+      expect(actor.statuses).toEqual(player.statuses);
+      expect(actor.pendingWeaponStrikes).toEqual(player.pendingWeaponStrikes);
+      expect(actor.weaponBeamChannel).toBeUndefined();
+    };
+
+    delete player.weaponBeamChannel;
+    delete player.statuses.fire.ownerId;
+    player.statuses.fire.duration = 4.9;
+    player.pendingWeaponStrikes.shift();
+    authority._publishSnapshot(false);
+    clock.runAll();
+    expect(snapshots.at(-1).entities.players[player.id]).toBeUndefined();
+    expect(snapshots.at(-1).entityPatches.players[player.id].remove).toContain('weaponBeamChannel');
+    expectActor(clientA);
+    expectActor(clientB);
+
+    // A is still based on the full snapshot; B ACKed the previous patch. They
+    // need different deltas for the same final state, including this reversion.
+    player.statuses.fire.duration = 5;
+    player.pendingWeaponStrikes.push({ dueTick: 25, definition: { damage: 14, range: 90 } });
+    authority._publishSnapshot(false);
+    clock.runAll();
+    expectActor(clientA);
+    expectActor(clientB);
+    expect(clientA.diagnostics.rebasedSnapshots).toBeGreaterThan(0);
+    expect(clientA.diagnostics.resyncRequests).toBe(0);
+
+    // A full correction must also repair corruption that no field delta sees.
+    clientA.state.players[player.id].items = { corrupt: 1 };
+    authority.sendFullCorrection();
+    clock.runAll();
+    expect(clientA.state.players[player.id]).toEqual(JSON.parse(JSON.stringify(player)));
+  });
+
   test('carries a complete authority enemy update into one persistent physical multiplayer corpse', async () => {
     const { clock, authority, clientA, clientATransport } = await createRunningHarness({
       latencyMs: 0, jitterMs: 0, unreliablePacketLoss: 0, duplicateMessageRate: 0,
@@ -1147,7 +1247,8 @@ describe('protocol-driven local multiplayer session', () => {
 
     expect(state.players[clientA.playerId].items.neo_knife).toBe(startingKnifeCount + 1);
     expect(clientA.state.players[clientA.playerId].items.neo_knife).toBe(startingKnifeCount + 1);
-    expect(clientA.receivedTypes).toEqual(expect.arrayContaining(['GAMEPLAY_EVENT', 'WORLD_SNAPSHOT']));
+    expect(clientA.receivedTypes).toContain('WORLD_SNAPSHOT');
+    expect(clientA.gameplayEvents.some(event => event.eventType === 'CHEST_OPENED')).toBe(true);
   });
 
   test('reserves a disconnected player and restores the same authority entity on reconnect', async () => {
@@ -1414,14 +1515,14 @@ describe('protocol-driven local multiplayer session', () => {
     expect(clientA.runEnd).toBeNull();
   });
 
-  test('rejects a client from the snapshot schema before the required beam-struggle field', async () => {
-    expect(LOCAL_BUILD_VERSION).toBe('1.0.0-campaign-parity-v40');
+  test('rejects a client from before compressed authority frames', async () => {
+    expect(LOCAL_BUILD_VERSION).toBe('1.0.0-campaign-parity-v42');
     const clock = new VirtualNetworkClock();
     const network = new LocalLoopbackNetwork({ clock });
     const authority = new LocalMultiplayerAuthority({ transport: transport(network, 'authority', 'Authority') });
     const client = new LocalMultiplayerClient({
       transport: transport(network, 'old-client', 'Old Client'),
-      buildVersion: '1.0.0-campaign-parity-v36',
+      buildVersion: '1.0.0-campaign-parity-v41',
     });
     await authority.start();
     await client.connect('neo-local-room');
@@ -1438,7 +1539,7 @@ describe('protocol-driven local multiplayer session', () => {
     const network = new LocalLoopbackNetwork({ clock });
     const authority = new LocalMultiplayerAuthority({
       transport: transport(network, 'old-authority', 'Old Authority'),
-      buildVersion: '1.0.0-campaign-parity-v36',
+      buildVersion: '1.0.0-campaign-parity-v41',
     });
     const client = new LocalMultiplayerClient({
       transport: transport(network, 'current-client', 'Current Client'),

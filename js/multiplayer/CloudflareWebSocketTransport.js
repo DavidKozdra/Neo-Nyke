@@ -12,6 +12,8 @@
   const protocolApi = typeof require === 'function' ? require('../protocol/ProtocolV1.js') : browserProtocolApi;
   const { NetworkTransport, normalizeDeliveryOptions } = transportApi;
   const { getDeliveryIntent } = protocolApi;
+  const wireApi = typeof require === 'function' ? require('../protocol/WireCodec.js') : browserProtocolApi;
+  const { decodeMultiplayerMessage, multiplayerWireBytes } = wireApi;
   const ROOM_CODE_PATTERN = /^[A-HJ-NP-Z2-9]{4,8}$/;
   const AUTHORITY_PEER_ID = 'cloudflare-authority';
   const SOCKET_HEARTBEAT_REQUEST = '__neo_ping__';
@@ -165,6 +167,7 @@
       if (this.socket) await this.leaveSession('changed-session');
       const code = normalizeRoomCode(sessionId);
       const socket = new this.WebSocketCtor(websocketUrl(`${this.apiBase}/rooms/${encodeURIComponent(code)}/socket`));
+      socket.binaryType = 'arraybuffer';
       this.socket = socket;
       this.sessionId = code;
 
@@ -189,8 +192,8 @@
       socket.addEventListener('message', event => {
         try {
           if (event.data === SOCKET_HEARTBEAT_RESPONSE) return;
-          const message = JSON.parse(typeof event.data === 'string' ? event.data : String(event.data));
-          this._emit('message', this.authorityPeerId, message, getDeliveryIntent(message.type));
+          const message = decodeMultiplayerMessage(event.data);
+          this._emit('message', this.authorityPeerId, message, { ...getDeliveryIntent(message.type), wireBytes: multiplayerWireBytes(event.data) });
         } catch {
           this._emit('peerDisconnected', { id: this.authorityPeerId, provider: 'account', displayName: 'Neo Nyke Authority' }, 'invalid-authority-message');
           socket.close(1002, 'Invalid authority message');

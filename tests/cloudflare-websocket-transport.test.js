@@ -6,6 +6,7 @@ const {
   websocketUrl,
   CloudflareWebSocketTransport,
 } = require('../js/multiplayer/CloudflareWebSocketTransport');
+const { encodeMultiplayerMessage } = require('../js/protocol/WireCodec');
 
 class FakeWebSocket {
   static instances = [];
@@ -47,6 +48,24 @@ class FakeWebSocket {
 
 describe('CloudflareWebSocketTransport', () => {
   beforeEach(() => { FakeWebSocket.instances = []; });
+
+  test('decodes binary authority frames synchronously and reports actual wire bytes', async () => {
+    const transport = new CloudflareWebSocketTransport({ fetch: jest.fn(), WebSocket: FakeWebSocket });
+    const received = [];
+    transport.onMessage((_peer, message, delivery) => received.push({ message, delivery }));
+    const joining = transport.joinSession('ABC234');
+    await Promise.resolve();
+    await Promise.resolve();
+    const socket = FakeWebSocket.instances[0];
+    expect(socket.binaryType).toBe('arraybuffer');
+    socket.open();
+    await joining;
+    const message = { protocolVersion: 1, type: 'WORLD_SNAPSHOT', sequence: 2, tick: 1, payload: { data: 'snapshot '.repeat(1000) } };
+    const wire = encodeMultiplayerMessage(message);
+    socket.emit('message', { data: wire.buffer });
+    expect(received).toEqual([{ message, delivery: { ...require('../js/protocol/ProtocolV1').getDeliveryIntent('WORLD_SNAPSHOT'), wireBytes: wire.byteLength } }]);
+    expect(socket.readyState).toBe(1);
+  });
 
   test('normalizes room codes and WebSocket URLs', () => {
     expect(normalizeRoomCode(' abcd ')).toBe('ABCD');
@@ -212,7 +231,7 @@ describe('CloudflareWebSocketTransport', () => {
     expect(received).toEqual([expect.objectContaining({
       peerId: AUTHORITY_PEER_ID,
       message: pong,
-      delivery: { reliability: 'unreliable', channel: 'control', replaceable: true },
+      delivery: { reliability: 'unreliable', channel: 'control', replaceable: true, wireBytes: Buffer.byteLength(JSON.stringify(pong)) },
     })]);
   });
 });

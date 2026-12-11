@@ -198,6 +198,7 @@ function advanceBusyState(authority, playerId, input) {
 async function createHarness(options) {
   const clock = new VirtualNetworkClock();
   const network = new LocalLoopbackNetwork({
+    enableWireCompression: options.enableSnapshotPacking !== false,
     clock,
     latencyMs: options.oneWayLatencyMs,
     jitterMs: options.jitterMs,

@@ -39,9 +39,13 @@ async function runScenario({ oneWayLatencyMs, jitterMs, bytesPerSecond }) {
   const acceptedAt = new Map();
   const confirmedAt = new Map();
   clientTransport.onMessage((_peerId, message) => {
-    if (message.type !== 'GAMEPLAY_EVENT' || message.payload?.eventType !== 'PLAYER_ATTACKED') return;
-    const predictionId = message.payload.data?.predictionId;
-    if (predictionId) confirmedAt.set(predictionId, clock.now());
+    const events = message.type === 'GAMEPLAY_EVENTS' ? message.payload.events
+      : message.type === 'GAMEPLAY_EVENT' ? [message.payload] : [];
+    events.forEach(event => {
+      if (event.eventType !== 'PLAYER_ATTACKED') return;
+      const predictionId = event.data?.predictionId;
+      if (predictionId) confirmedAt.set(predictionId, clock.now());
+    });
   });
 
   let previousAccepted = authority.metrics.acceptedActions;

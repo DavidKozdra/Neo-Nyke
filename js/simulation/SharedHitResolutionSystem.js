@@ -53,5 +53,43 @@
     };
   }
 
-  return { applyProcRollback, resolveCampaignCrit, resolveCampaignProc };
+  function getCampaignWeaponSweepRange(range, characterKey, bleedTagCount) {
+    return Number(range) + (characterKey === 'thorn_knight'
+      ? Math.min(34, Math.max(0, Number(bleedTagCount || 0)) * 3) : 0);
+  }
+
+  function isCampaignSweepTarget(origin, target, angle, range, arc) {
+    const dx = target.x - origin.x;
+    const dy = target.y - origin.y;
+    const reach = range + Number(target.r ?? target.radius ?? 0);
+    if (dx * dx + dy * dy > reach * reach) return false;
+    const difference = Math.atan2(dy, dx) - angle;
+    return Math.abs(Math.atan2(Math.sin(difference), Math.cos(difference))) <= arc;
+  }
+
+  // Weapon and Slash swings deliberately let nearby pots break even behind
+  // the hero. Focused moves (Knave Blade/Mooggy Swipe) keep their authored cone.
+  function isCampaignSweepProp(origin, prop, angle, range, arc, style = 'weapon', focusedArcBonus = 0.25) {
+    if (!prop || prop.broken || prop.hidden) return false;
+    const potAssist = style !== 'focused' && prop.kind === 'pot';
+    const radius = Number(prop.r ?? prop.radius ?? 0);
+    const reach = range + radius + (potAssist ? 24 : style === 'weapon' ? 10 : 8);
+    const dx = prop.x - origin.x;
+    const dy = prop.y - origin.y;
+    const distanceSq = dx * dx + dy * dy;
+    if (distanceSq > reach * reach) return false;
+    if (potAssist) return true;
+    if (style !== 'focused') {
+      const touchingReach = Number(origin.r ?? origin.radius ?? 0) + radius + 18;
+      if (distanceSq <= touchingReach * touchingReach) return true;
+    }
+    const arcBonus = style === 'focused' ? focusedArcBonus : style === 'weapon' ? 0.2 : 0.25;
+    const difference = Math.atan2(dy, dx) - angle;
+    return Math.abs(Math.atan2(Math.sin(difference), Math.cos(difference))) <= arc + arcBonus;
+  }
+
+  return {
+    applyProcRollback, resolveCampaignCrit, resolveCampaignProc,
+    getCampaignWeaponSweepRange, isCampaignSweepTarget, isCampaignSweepProp,
+  };
 });

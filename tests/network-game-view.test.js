@@ -22,7 +22,7 @@ describe('network multiplayer game view', () => {
   });
 
   test('uses a floor-renderer compatibility identity so stale movement clients cannot join', () => {
-    expect(LOCAL_BUILD_VERSION).toBe('1.0.0-campaign-parity-v40');
+    expect(LOCAL_BUILD_VERSION).toBe('1.0.0-campaign-parity-v42');
     expect(LOCAL_CONTENT_HASH).toBe('shared-neo-campaign-parity-v30');
   });
 
@@ -52,6 +52,22 @@ describe('network multiplayer game view', () => {
     const movement = normalizeMovement(1, 1);
     expect(Math.hypot(movement.moveX, movement.moveY)).toBeCloseTo(1);
     expect(normalizeMovement(0.5, 0)).toEqual({ moveX: 0.5, moveY: 0 });
+  });
+
+  test.each([
+    ['knave_blade', 'campaign_knave_blade'], ['slash', 'campaign_slash'],
+    ['fire_balls', 'fireball_volley'], ['narwal_fight', 'sweep_projectile'],
+  ])('predicts the equipped unarmed %s instead of the previous action or starter weapon', (moveKey, mode) => {
+    const view = new NetworkGameView({ session: { playerId: 'p1' }, neo: {} });
+    view.localPredictedPlayer = {
+      id: 'p1', characterKey: 'princess', roomId: 'r1', x: 100, y: 200,
+      equippedWeapon: null, equippedMoves: { melee: moveKey }, actionKind: 'crimson_smash',
+    };
+    view._predictCombatEvent = jest.fn();
+    view._predictLocalAttack();
+    expect(view._predictCombatEvent).toHaveBeenCalledWith('PLAYER_ATTACKED', expect.objectContaining({
+      weaponKey: moveKey, attackKind: moveKey, attackMode: mode,
+    }));
   });
 
   test('reads direct session metadata without cloning a game snapshot in render hot paths', () => {

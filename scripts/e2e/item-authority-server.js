@@ -11,6 +11,7 @@ const path = require('node:path');
 const { WebSocketServer } = require('ws');
 const { NetworkTransport } = require('../../js/multiplayer/NetworkTransport');
 const { getDeliveryIntent } = require('../../js/protocol/ProtocolV1');
+const { encodeMultiplayerMessage, multiplayerWireBytes } = require('../../js/protocol/WireCodec');
 const { LocalMultiplayerAuthority } = require('../../js/multiplayer/LocalMultiplayerSession');
 const { syncCampaignItemStats } = require('../../js/simulation/SharedItemEffectSystem');
 
@@ -69,8 +70,9 @@ class ItemTestSocketTransport extends NetworkTransport {
     if (!peer || peer.socket.readyState !== 1) return { queued: false, dropped: true };
     this.sent.push({ peerId, message });
     if (this.sent.length > 2000) this.sent.shift();
-    peer.socket.send(JSON.stringify(message));
-    return { queued: true, dropped: false };
+    const wire = encodeMultiplayerMessage(message);
+    peer.socket.send(wire);
+    return { queued: true, dropped: false, wireBytes: multiplayerWireBytes(wire) };
   }
 
   broadcast(message) {

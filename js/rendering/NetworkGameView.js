@@ -112,7 +112,7 @@
     ['KeyD', [1, 0]], ['ArrowRight', [1, 0]],
   ]);
   const CAMPAIGN_SWING_ATTACK_MODES = new Set([
-    'sweep', 'double_sweep', 'charged_sweep', 'campaign_slash',
+    'sweep', 'double_sweep', 'charged_sweep', 'campaign_slash', 'campaign_knave_blade',
     'divine_combo', 'sweep_projectile', 'smite', 'antony_bite',
   ]);
 
@@ -2243,8 +2243,8 @@
         abilityId: native.key, slot: 'melee', mode: native.windup ? 'windup' : 'swing',
         aimDirection: this.aimDirection, originX: Number(player.x || 0), originY: Number(player.y || 0),
       });
-      const weaponKey = player.weaponKey || player.equippedWeapon || player.actionKind || 'melee';
-      const attack = combatSystem.getCampaignWeaponAttack?.(weaponKey, player.characterKey);
+      const attack = combatSystem.getCampaignPrimaryAttack?.(player);
+      const weaponKey = attack?.weaponKey || player.equippedWeapon || player.equippedMoves?.melee || 'melee';
       return this._predictCombatEvent('PLAYER_ATTACKED', {
         playerId: player.id,
         roomId: player.roomId,
