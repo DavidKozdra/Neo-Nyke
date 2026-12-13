@@ -8,10 +8,12 @@
 // prediction, and software-rendered browser timings are machine-specific.
 const { chromium } = require('playwright');
 const fs = require('node:fs');
+const { installNetworkProbe } = require('./e2e/multiplayer-network-probe');
 
 const baseUrl = String(process.argv[2] || 'http://127.0.0.1:8787').replace(/\/$/, '');
 const option = name => process.argv.slice(3).find(value => value.startsWith(`--${name}=`))?.slice(name.length + 3);
 const completeRun = process.argv.includes('--complete-run');
+const networkProfile = process.argv.includes('--network-profile');
 const seconds = Number(option('seconds') || process.env.NEONYKE_SOAK_SECONDS || (completeRun ? 600 : 180));
 const cpuProfilePath = option('cpu-profile') || process.env.NEONYKE_SOAK_CPU_PROFILE;
 const gpuMode = option('gpu') || 'default';
@@ -29,6 +31,8 @@ function installBot({ index, rendered }) {
   const session = globalThis.Neo.gameSession;
   const view = globalThis.Neo.multiplayerGameView;
   const rules = globalThis.NeoNyke.simulation;
+  const supportsAbilityRelease = globalThis.NeoNyke.protocol?.MESSAGE_DEFINITIONS
+    ?.PLAYER_ACTION?.fields?.action?.enum?.includes('ABILITY_RELEASE') === true;
   clearInterval(view.inputTimer);
   view.inputTimer = null;
   // Fixed-size lifetime histograms retain early hitches during long runs.
@@ -49,7 +53,7 @@ function installBot({ index, rendered }) {
     index, rendered, playerId: session.playerId, phase: 'steady', snapshots: 0,
     events: {}, ownEvents: {}, rooms: [], floors: [], errors: [], activeCombatMs: 0,
     maximumEventHistory: 0, maximumPlayerCount: 0, stopped: false,
-    frameVisibility: {}, renderModes: {},
+    frameVisibility: {}, renderModes: {}, supportsAbilityRelease,
   };
   let lastFrame = 0;
   let lastSnapshot = 0;
@@ -286,7 +290,9 @@ function installBot({ index, rendered }) {
     let buttons = enemy ? 1 : 0;
     for (const [abilityId, hold] of holding) {
       if (now >= hold.until) {
-        session.sendAction('ABILITY_RELEASE', aim, { abilityId });
+        // Older deployed clients release held charges through button-up input.
+        // Sending a newer action throws before movement can be transmitted.
+        if (supportsAbilityRelease) session.sendAction('ABILITY_RELEASE', aim, { abilityId });
         holding.delete(abilityId);
       } else buttons |= hold.button;
     }
@@ -434,6 +440,7 @@ async function verifyNaturalResultsAndRematch(pages) {
 }
 
 async function main() {
+  const startedAt = new Date().toISOString();
   const browser = await chromium.launch({ headless: true, args: [
     '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
     ...(gpuMode === 'disabled' ? ['--disable-gpu'] : []),
@@ -442,6 +449,7 @@ async function main() {
   const pages = [];
   const errors = [];
   const disruptions = [];
+  const wire = Array.from({ length: 4 }, () => ({ receivedBytes: 0, sentBytes: 0, receivedFrames: 0, sentFrames: 0 }));
   let profiler = null;
   let browserGraphics = null;
   let lifecycle = null;
@@ -459,13 +467,20 @@ async function main() {
         localStorage.setItem('neonyke:settings', JSON.stringify({ gameplay: { pauseOnBlur: false } }));
       }, `${baseUrl}/api/multiplayer`);
       const page = await context.newPage();
+      if (networkProfile) page.on('websocket', socket => {
+        const size = payload => Buffer.isBuffer(payload) ? payload.length : Buffer.byteLength(payload);
+        socket.on('framereceived', frame => { wire[index].receivedBytes += size(frame.payload); wire[index].receivedFrames += 1; });
+        socket.on('framesent', frame => { wire[index].sentBytes += size(frame.payload); wire[index].sentFrames += 1; });
+      });
       page.on('pageerror', error => errors.push({ index, message: error.message }));
       page.on('console', message => { if (message.type() === 'error') errors.push({ index, message: message.text() }); });
       pages.push(page);
     }
     await Promise.all(pages.map(openMultiplayer));
     const host = pages[0];
-    await host.locator('#multiplayerVisibilityToggle').click();
+    if (await host.locator('#multiplayerVisibilityToggle').getAttribute('data-visibility') !== 'private') {
+      await host.locator('#multiplayerVisibilityToggle').click();
+    }
     await host.locator('#multiplayerCreateRoom').click();
     await host.waitForFunction(() => globalThis.Neo?.gameSession?.status === 'waiting');
     const roomCode = await host.evaluate(() => globalThis.Neo.gameSession.roomCode);
@@ -495,6 +510,7 @@ async function main() {
       await profiler.send('Profiler.start');
     }
     await Promise.all(pages.map((page, index) => page.evaluate(installBot, { index, rendered: index < renderedClients })));
+    if (networkProfile) await Promise.all(pages.map((page, index) => page.evaluate(installNetworkProbe, { index })));
     const setPhase = phase => Promise.all(pages.map(page => page.evaluate(value => { globalThis.__multiplayerSoak.setPhase(value); }, phase)));
     const started = performance.now();
     let paused = false; let reconnects = 0; let nextProgress = 0;
@@ -549,7 +565,9 @@ async function main() {
       if (elapsed >= nextProgress) {
         const observations = await Promise.all(pages.map(page => page.evaluate(() => globalThis.__multiplayerSoak.report())));
         const state = observations[0];
-        process.stderr.write(`${JSON.stringify({ elapsedSeconds: Math.round(elapsed / 1000), tick: state.tick, status: state.status, rooms: state.rooms.length, kills: state.events.ENEMY_DEFEATED || 0, players: state.players.map(player => ({ id: player.id, room: player.roomId, hp: player.hp, downed: player.downed })), navigation: observations.map(client => ({ playerId: client.playerId, ...client.navigation })), errors: state.errors })}\n`);
+        const clientErrors = observations.flatMap(client => client.errors.map(error => ({ playerId: client.playerId, ...error })));
+        process.stderr.write(`${JSON.stringify({ elapsedSeconds: Math.round(elapsed / 1000), tick: state.tick, status: state.status, rooms: state.rooms.length, kills: state.events.ENEMY_DEFEATED || 0, players: state.players.map(player => ({ id: player.id, room: player.roomId, hp: player.hp, downed: player.downed })), navigation: observations.map(client => ({ playerId: client.playerId, ...client.navigation })), errors: clientErrors })}\n`);
+        if (clientErrors.length) throw new Error(`Client/bot errors: ${JSON.stringify(clientErrors)}`);
         if (state.status !== 'running' && !(completeRun && state.status === 'ended')) throw new Error(`Run ended before the requested soak duration (${state.status})`);
         const stalled = observations.find(client => {
           const nav = client.navigation;
@@ -586,6 +604,15 @@ async function main() {
     report = { baseUrl, seconds, completeRun, gpuMode, renderedClients, browserGraphics, failure: error.message, disruptions, lifecycle, errors, clients: await Promise.all(pages.map(page => page.evaluate(() => globalThis.__multiplayerSoak?.report()).catch(() => null))) };
     process.exitCode = 1;
   } finally {
+    report.startedAt = startedAt;
+    report.finishedAt = new Date().toISOString();
+    if (networkProfile) {
+      report.networkProfile = { wireIncludesAdmissionAndInterruptions: true, wire,
+        clients: await Promise.all(pages.map(page => page.evaluate(() => {
+          const probe = globalThis.__multiplayerNetworkProbe;
+          const result = probe?.report(); probe?.stop(); return result;
+        }).catch(() => null))) };
+    }
     if (profiler) {
       try {
         const { profile } = await profiler.send('Profiler.stop');

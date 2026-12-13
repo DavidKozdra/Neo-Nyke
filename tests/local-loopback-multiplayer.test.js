@@ -1536,6 +1536,18 @@ describe('protocol-driven local multiplayer session', () => {
       jitterMs: 0,
     });
     const playerIds = [clientA.playerId, clientB.playerId];
+    authority._queueGameplayEvent('PLAYER_DOWNED', { playerId: clientA.playerId });
+    authority._flushGameplayEvents();
+    clock.runAll();
+    const previousEvents = new Set(clientA.gameplayEvents.map(event => event.eventId));
+    expect(previousEvents.size).toBeGreaterThan(0);
+    // A same-match initial state (as sent on reconnect) keeps event history.
+    authority._broadcast('INITIAL_STATE', {
+      serverTick: authority.simulation.state.tick,
+      state: authority.simulation.state.snapshot(), lastProcessedInput: authority.lastProcessedInput,
+    });
+    clock.runAll();
+    expect(clientA.gameplayEvents.some(event => previousEvents.has(event.eventId))).toBe(true);
     authority.simulation.state.status = 'ended';
     authority.pendingRunEnd = { result: 'defeat', reason: 'party-wiped', floorNumber: 3 };
     authority._broadcastRunEnded();
@@ -1555,6 +1567,8 @@ describe('protocol-driven local multiplayer session', () => {
     expect(clientB.status).toBe('running');
     expect(Object.keys(authority.simulation.state.players)).toEqual(playerIds);
     expect(clientA.runEnd).toBeNull();
+    expect(clientA.gameplayEvents.some(event => previousEvents.has(event.eventId))).toBe(false);
+    expect(clientB.gameplayEvents.some(event => previousEvents.has(event.eventId))).toBe(false);
   });
 
   test('rejects a client from before status reactions and on-hit proc ordering', async () => {

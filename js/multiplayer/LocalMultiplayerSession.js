@@ -2006,6 +2006,10 @@
           if (this.status !== 'running') this.status = 'starting';
           break;
         case 'INITIAL_STATE':
+          // Reconnects replace the world baseline within the same match. A
+          // rematch starts a new event history; replaying the previous run can
+          // repeat feedback and client achievement/tutorial side effects.
+          if (this.state?.matchId !== message.payload.state.matchId) this.gameplayEvents = [];
           this.state = new GameState(message.payload.state);
           this.stateEpoch += 1;
           this.latestSnapshotAgeMs = 0;

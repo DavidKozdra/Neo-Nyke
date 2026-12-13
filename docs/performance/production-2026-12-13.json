@@ -1,0 +1,4219 @@
+{
+  "target": "https://neonyke.davidkozdra.workers.dev",
+  "date": "2026-12-13",
+  "http": {
+    "startedAt": "2026-12-13T21:46:40.851Z",
+    "baseUrl": "https://neonyke.davidkozdra.workers.dev",
+    "samples": {
+      "/": [
+        {
+          "status": 200,
+          "headersMs": 135.009392,
+          "bodyMs": 148.848996,
+          "headers": {
+            "cf-ray": "a69829b65a7fb773-MIA",
+            "cf-cache-status": "HIT",
+            "cache-control": "public, max-age=0, must-revalidate",
+            "content-encoding": "zstd",
+            "server-timing": null,
+            "etag": null
+          },
+          "decodedBytes": 190728
+        },
+        {
+          "status": 200,
+          "headersMs": 82.48362199999997,
+          "bodyMs": 85.43573299999997,
+          "headers": {
+            "cf-ray": "a69829b74db9b773-MIA",
+            "cf-cache-status": "HIT",
+            "cache-control": "public, max-age=0, must-revalidate",
+            "content-encoding": "zstd",
+            "server-timing": null,
+            "etag": null
+          },
+          "decodedBytes": 190728
+        },
+        {
+          "status": 200,
+          "headersMs": 67.685857,
+          "bodyMs": 71.87447300000002,
+          "headers": {
+            "cf-ray": "a69829b7cfceb773-MIA",
+            "cf-cache-status": "HIT",
+            "cache-control": "public, max-age=0, must-revalidate",
+            "content-encoding": "zstd",
+            "server-timing": null,
+            "etag": null
+          },
+          "decodedBytes": 190728
+        },
+        {
+          "status": 200,
+          "headersMs": 78.86264299999999,
+          "bodyMs": 83.39533599999999,
+          "headers": {
+            "cf-ray": "a69829b849bab773-MIA",
+            "cf-cache-status": "HIT",
+            "cache-control": "public, max-age=0, must-revalidate",
+            "content-encoding": "zstd",
+            "server-timing": null,
+            "etag": null
+          },
+          "decodedBytes": 190728
+        },
+        {
+          "status": 200,
+          "headersMs": 46.30816799999991,
+          "bodyMs": 58.42073499999992,
+          "headers": {
+            "cf-ray": "a69829b8cbf2b773-MIA",
+            "cf-cache-status": "HIT",
+            "cache-control": "public, max-age=0, must-revalidate",
+            "content-encoding": "zstd",
+            "server-timing": null,
+            "etag": null
+          },
+          "decodedBytes": 190728
+        },
+        {
+          "status": 200,
+          "headersMs": 80.90529400000003,
+          "bodyMs": 86.64235099999996,
+          "headers": {
+            "cf-ray": "a69829b92db4b773-MIA",
+            "cf-cache-status": "HIT",
+            "cache-control": "public, max-age=0, must-revalidate",
+            "content-encoding": "zstd",
+            "server-timing": null,
+            "etag": null
+          },
+          "decodedBytes": 190728
+        },
+        {
+          "status": 200,
+          "headersMs": 92.96589300000005,
+          "bodyMs": 96.994999,
+          "headers": {
+            "cf-ray": "a69829b9bf9db773-MIA",
+            "cf-cache-status": "HIT",
+            "cache-control": "public, max-age=0, must-revalidate",
+            "content-encoding": "zstd",
+            "server-timing": null,
+            "etag": null
+          },
+          "decodedBytes": 190728
+        },
+        {
+          "status": 200,
+          "headersMs": 81.40999299999999,
+          "bodyMs": 85.58966300000009,
+          "headers": {
+            "cf-ray": "a69829ba496bb773-MIA",
+            "cf-cache-status": "HIT",
+            "cache-control": "public, max-age=0, must-revalidate",
+            "content-encoding": "zstd",
+            "server-timing": null,
+            "etag": null
+          },
+          "decodedBytes": 190728
+        },
+        {
+          "status": 200,
+          "headersMs": 75.26836400000002,
+          "bodyMs": 78.75164500000005,
+          "headers": {
+            "cf-ray": "a69829badbd6b773-MIA",
+            "cf-cache-status": "HIT",
+            "cache-control": "public, max-age=0, must-revalidate",
+            "content-encoding": "zstd",
+            "server-timing": null,
+            "etag": null
+          },
+          "decodedBytes": 190728
+        },
+        {
+          "status": 200,
+          "headersMs": 58.19021000000009,
+          "bodyMs": 64.60255799999993,
+          "headers": {
+            "cf-ray": "a69829bb5e2bb773-MIA",
+            "cf-cache-status": "HIT",
+            "cache-control": "public, max-age=0, must-revalidate",
+            "content-encoding": "zstd",
+            "server-timing": null,
+            "etag": null
+          },
+          "decodedBytes": 190728
+        }
+      ],
+      "/api/multiplayer/health": [
+        {
+          "status": 200,
+          "headersMs": 144.23588100000006,
+          "bodyMs": 144.50078899999994,
+          "headers": {
+            "cf-ray": "a69829bbbf97b773-MIA",
+            "cf-cache-status": null,
+            "cache-control": "no-store",
+            "content-encoding": null,
+            "server-timing": null,
+            "etag": null
+          },
+          "decodedBytes": 30
+        },
+        {
+          "status": 200,
+          "headersMs": 39.776656,
+          "bodyMs": 39.98567899999989,
+          "headers": {
+            "cf-ray": "a69829bcab72b773-MIA",
+            "cf-cache-status": null,
+            "cache-control": "no-store",
+            "content-encoding": null,
+            "server-timing": null,
+            "etag": null
+          },
+          "decodedBytes": 30
+        },
+        {
+          "status": 200,
+          "headersMs": 43.867808000000196,
+          "bodyMs": 44.07583900000009,
+          "headers": {
+            "cf-ray": "a69829bcec8fb773-MIA",
+            "cf-cache-status": null,
+            "cache-control": "no-store",
+            "content-encoding": null,
+            "server-timing": null,
+            "etag": null
+          },
+          "decodedBytes": 30
+        },
+        {
+          "status": 200,
+          "headersMs": 46.05684599999995,
+          "bodyMs": 46.241303000000016,
+          "headers": {
+            "cf-ray": "a69829bd3dbcb773-MIA",
+            "cf-cache-status": null,
+            "cache-control": "no-store",
+            "content-encoding": null,
+            "server-timing": null,
+            "etag": null
+          },
+          "decodedBytes": 30
+        },
+        {
+          "status": 200,
+          "headersMs": 36.42023500000005,
+          "bodyMs": 36.771124999999984,
+          "headers": {
+            "cf-ray": "a69829bd7ecab773-MIA",
+            "cf-cache-status": null,
+            "cache-control": "no-store",
+            "content-encoding": null,
+            "server-timing": null,
+            "etag": null
+          },
+          "decodedBytes": 30
+        },
+        {
+          "status": 200,
+          "headersMs": 31.575895000000173,
+          "bodyMs": 31.88426500000014,
+          "headers": {
+            "cf-ray": "a69829bdaf7fb773-MIA",
+            "cf-cache-status": null,
+            "cache-control": "no-store",
+            "content-encoding": null,
+            "server-timing": null,
+            "etag": null
+          },
+          "decodedBytes": 30
+        },
+        {
+          "status": 200,
+          "headersMs": 34.311750000000075,
+          "bodyMs": 35.05869499999994,
+          "headers": {
+            "cf-ray": "a69829bde852b773-MIA",
+            "cf-cache-status": null,
+            "cache-control": "no-store",
+            "content-encoding": null,
+            "server-timing": null,
+            "etag": null
+          },
+          "decodedBytes": 30
+        },
+        {
+          "status": 200,
+          "headersMs": 34.365659999999934,
+          "bodyMs": 34.64045699999997,
+          "headers": {
+            "cf-ray": "a69829be1913b773-MIA",
+            "cf-cache-status": null,
+            "cache-control": "no-store",
+            "content-encoding": null,
+            "server-timing": null,
+            "etag": null
+          },
+          "decodedBytes": 30
+        },
+        {
+          "status": 200,
+          "headersMs": 133.98459400000002,
+          "bodyMs": 134.52289599999995,
+          "headers": {
+            "cf-ray": "a69829be5a3ab773-MIA",
+            "cf-cache-status": null,
+            "cache-control": "no-store",
+            "content-encoding": null,
+            "server-timing": null,
+            "etag": null
+          },
+          "decodedBytes": 30
+        },
+        {
+          "status": 200,
+          "headersMs": 48.16757400000006,
+          "bodyMs": 49.39802800000007,
+          "headers": {
+            "cf-ray": "a69829bf2d82b773-MIA",
+            "cf-cache-status": null,
+            "cache-control": "no-store",
+            "content-encoding": null,
+            "server-timing": null,
+            "etag": null
+          },
+          "decodedBytes": 30
+        }
+      ]
+    },
+    "fingerprints": [
+      {
+        "pathname": "/sw.js",
+        "status": 200,
+        "headersMs": 46.608172000000195,
+        "bodyMs": 47.910901000000194,
+        "headers": {
+          "cf-ray": "a69829bf7ea2b773-MIA",
+          "cf-cache-status": "HIT",
+          "cache-control": "public, max-age=0, must-revalidate",
+          "content-encoding": "zstd",
+          "server-timing": null,
+          "etag": "W/\"ad00537ccbbace3a99d06ddd85a52556\""
+        },
+        "remoteSha256": "6fe3264309102efc013d7e0395fb5aefbd81f3bbb473eba12c034c422e1b25c5",
+        "localSha256": "21c4f2fb0cd5d3e1bf5dfcd8d8f7fc730924c3612cbf2b6874f30cf3ef03549b",
+        "matchesWorkspace": false
+      },
+      {
+        "pathname": "/js/multiplayer/LocalMultiplayerSession.js",
+        "status": 200,
+        "headersMs": 36.540831000000026,
+        "bodyMs": 39.09819000000016,
+        "headers": {
+          "cf-ray": "a69829bfcff8b773-MIA",
+          "cf-cache-status": "HIT",
+          "cache-control": "public, max-age=0, must-revalidate",
+          "content-encoding": "zstd",
+          "server-timing": null,
+          "etag": "W/\"29553b993833ec1737d8ed3d91ed4d14\""
+        },
+        "remoteSha256": "0e6ef4e76f08f4ff1415914c872dfddddb6731ad458ec3a0905dc473d6983459",
+        "localSha256": "25cf9cd3ed09f9721e6c0bb6e6489c0e65a0308ec56f3017fcfb9c40250293d0",
+        "matchesWorkspace": false,
+        "buildVersion": "1.0.0-campaign-parity-v42"
+      },
+      {
+        "pathname": "/js/rendering/NetworkGameView.js",
+        "status": 200,
+        "headersMs": 43.524474000000055,
+        "bodyMs": 50.27940599999988,
+        "headers": {
+          "cf-ray": "a69829c008e6b773-MIA",
+          "cf-cache-status": "HIT",
+          "cache-control": "public, max-age=0, must-revalidate",
+          "content-encoding": "zstd",
+          "server-timing": null,
+          "etag": "W/\"e579ccb8c22ff20a0d37610ef72972ba\""
+        },
+        "remoteSha256": "e73fb0ed2ac07d16d77932f4a38bcb27d0d64c78feac5d904622dcba6dc16e22",
+        "localSha256": "4139023bd2c0fa385de146a3efe5e7c4dd051efa11d4b80375eae51bbe05b457",
+        "matchesWorkspace": false
+      },
+      {
+        "pathname": "/js/draw/environment.js",
+        "status": 200,
+        "headersMs": 389.1057430000001,
+        "bodyMs": 394.06454799999983,
+        "headers": {
+          "cf-ray": "a69829c05aafb773-MIA",
+          "cf-cache-status": "HIT",
+          "cache-control": "public, max-age=0, must-revalidate",
+          "content-encoding": "zstd",
+          "server-timing": null,
+          "etag": "W/\"a5cbbe61fd9c51b7a2d2a4c31e5ad554\""
+        },
+        "remoteSha256": "d8ffcc9b21c3b14ce62bfd5a201d25800be3d68cc21470b6aa800483fdbc2098",
+        "localSha256": "30749722e1d0727e201f26b8852d5681bae0344fa18ff8150f0e6afb9d62ade4",
+        "matchesWorkspace": false
+      }
+    ],
+    "edge": {
+      "colo": "MIA",
+      "http": "http/2",
+      "loc": "US",
+      "tls": "TLSv1.3"
+    },
+    "finishedAt": "2026-12-13T21:46:42.997Z"
+  },
+  "coldTrace": {
+    "trace": "/tmp/neonyke-production-cold-trace.json.gz",
+    "navigationEvents": [
+      {
+        "ts": 1463833430,
+        "data": {
+          "documentLoaderURL": "https://neonyke.davidkozdra.workers.dev/",
+          "isLoadingMainFrame": true,
+          "isOutermostMainFrame": true,
+          "navigationId": "3AE5C48796995A7BB81B37818A17F0D0"
+        }
+      },
+      {
+        "ts": 1463836705,
+        "data": {
+          "documentLoaderURL": "",
+          "isLoadingMainFrame": true,
+          "isOutermostMainFrame": true,
+          "navigationId": "0FD8033F2E5F2CE1DFAB896B2354A43C"
+        }
+      }
+    ],
+    "paintEvents": [
+      {
+        "name": "firstContentfulPaint",
+        "ts": 1464765351,
+        "data": {
+          "navigationId": "3AE5C48796995A7BB81B37818A17F0D0"
+        }
+      },
+      {
+        "name": "largestContentfulPaint::Candidate",
+        "ts": 1464765351,
+        "data": {
+          "candidateIndex": 1,
+          "isMainFrame": true,
+          "isOutermostMainFrame": true,
+          "navigationId": "3AE5C48796995A7BB81B37818A17F0D0",
+          "nodeId": 20,
+          "nodeName": "SPAN",
+          "performanceTimelineNavigationId": 3972,
+          "size": 3900,
+          "type": "text"
+        }
+      },
+      {
+        "name": "largestContentfulPaint::Candidate",
+        "ts": 1464782457,
+        "data": {
+          "candidateIndex": 2,
+          "imageDiscoveryTime": 457.1000000000931,
+          "imageLoadEnd": 896.7000000001863,
+          "imageLoadStart": 465.5,
+          "isMainFrame": true,
+          "isOutermostMainFrame": true,
+          "loadingAttr": "",
+          "navigationId": "3AE5C48796995A7BB81B37818A17F0D0",
+          "nodeId": 50,
+          "nodeName": "IMG class='boot-loading__mark'",
+          "performanceTimelineNavigationId": 3972,
+          "size": 4064,
+          "type": "image"
+        }
+      }
+    ],
+    "networkByThread": {
+      "1": {
+        "requests": 204,
+        "traceEncodedBytes": 4768952,
+        "decodedBytes": 9728606
+      },
+      "27": {
+        "requests": 240,
+        "traceEncodedBytes": 6561541,
+        "decodedBytes": 13958923
+      }
+    },
+    "largestResources": [
+      {
+        "url": "https://neonyke.davidkozdra.workers.dev/assets/credits-images/smudge.jpg",
+        "thread": 1,
+        "traceEncodedBytes": 2629121,
+        "decodedBytes": 2625844
+      },
+      {
+        "url": "https://neonyke.davidkozdra.workers.dev/assets/itch/neo-nyke-itch-background.png",
+        "thread": 27,
+        "traceEncodedBytes": 2285668,
+        "decodedBytes": 2284919
+      },
+      {
+        "url": "https://neonyke.davidkozdra.workers.dev/assets/sprites/chars/PXL_20260820_142621256.MP.jpg",
+        "thread": 27,
+        "traceEncodedBytes": 592793,
+        "decodedBytes": 592238
+      },
+      {
+        "url": "https://neonyke.davidkozdra.workers.dev/assets/itch/neo-nyke-itch-cover-630x500.png",
+        "thread": 27,
+        "traceEncodedBytes": 311081,
+        "decodedBytes": 310552
+      },
+      {
+        "url": "https://neonyke.davidkozdra.workers.dev/js/vendor/three.core.js",
+        "thread": 27,
+        "traceEncodedBytes": 283206,
+        "decodedBytes": 1443056
+      },
+      {
+        "url": "https://neonyke.davidkozdra.workers.dev/assets/credits-images/PrincessCredits.jpg",
+        "thread": 1,
+        "traceEncodedBytes": 173079,
+        "decodedBytes": 172555
+      },
+      {
+        "url": "https://neonyke.davidkozdra.workers.dev/assets/sprites/chars/PrincessCredits.jpg",
+        "thread": 27,
+        "traceEncodedBytes": 173067,
+        "decodedBytes": 172555
+      },
+      {
+        "url": "https://neonyke.davidkozdra.workers.dev/assets/icons/neo-nyke_Icon.png",
+        "thread": 27,
+        "traceEncodedBytes": 164824,
+        "decodedBytes": 164302
+      },
+      {
+        "url": "https://neonyke.davidkozdra.workers.dev/assets/icons/NeoNykeTitle.png",
+        "thread": 27,
+        "traceEncodedBytes": 153943,
+        "decodedBytes": 153425
+      },
+      {
+        "url": "https://neonyke.davidkozdra.workers.dev/js/vendor/three.module.js",
+        "thread": 27,
+        "traceEncodedBytes": 137456,
+        "decodedBytes": 650153
+      },
+      {
+        "url": "https://neonyke.davidkozdra.workers.dev/js/simulation/NetworkCombatSystem.js",
+        "thread": 1,
+        "traceEncodedBytes": 137011,
+        "decodedBytes": 633450
+      },
+      {
+        "url": "https://neonyke.davidkozdra.workers.dev/js/simulation/NetworkCombatSystem.js",
+        "thread": 27,
+        "traceEncodedBytes": 136973,
+        "decodedBytes": 633450
+      },
+      {
+        "url": "https://neonyke.davidkozdra.workers.dev/js/vendor/koz-engine.browser-bundle.js",
+        "thread": 27,
+        "traceEncodedBytes": 134604,
+        "decodedBytes": 566880
+      },
+      {
+        "url": "https://neonyke.davidkozdra.workers.dev/js/vendor/koz-engine.browser-bundle.js",
+        "thread": 1,
+        "traceEncodedBytes": 134548,
+        "decodedBytes": 566880
+      },
+      {
+        "url": "https://neonyke.davidkozdra.workers.dev/css/style.css",
+        "thread": 27,
+        "traceEncodedBytes": 90548,
+        "decodedBytes": 437186
+      }
+    ]
+  },
+  "startup": {
+    "baseUrl": "https://neonyke.davidkozdra.workers.dev",
+    "startedAt": "2026-12-13T22:04:25.491Z",
+    "errors": [],
+    "visits": [
+      {
+        "kind": "cold-browser",
+        "bootReadyMs": 1009.3000000002794,
+        "lcp": {
+          "timeMs": 904,
+          "element": "boot-loading__mark",
+          "url": "https://neonyke.davidkozdra.workers.dev/assets/icons/icon-128x128.png"
+        },
+        "cls": 3.701527913411458e-05,
+        "ttfbMs": 184.60000000009313,
+        "domContentLoadedMs": 549.2000000001863,
+        "loadMs": 867.8000000002794,
+        "fcpMs": 904,
+        "controlled": false,
+        "pageResources": 202,
+        "pageTransferBytes": 4683443,
+        "largestResources": [
+          {
+            "url": "https://neonyke.davidkozdra.workers.dev/assets/credits-images/smudge.jpg",
+            "transferBytes": 2626144,
+            "decodedBytes": 2625844
+          },
+          {
+            "url": "https://neonyke.davidkozdra.workers.dev/assets/credits-images/PrincessCredits.jpg",
+            "transferBytes": 172855,
+            "decodedBytes": 172555
+          },
+          {
+            "url": "https://neonyke.davidkozdra.workers.dev/js/simulation/NetworkCombatSystem.js",
+            "transferBytes": 136692,
+            "decodedBytes": 633450
+          },
+          {
+            "url": "https://neonyke.davidkozdra.workers.dev/js/vendor/koz-engine.browser-bundle.js",
+            "transferBytes": 134292,
+            "decodedBytes": 566880
+          },
+          {
+            "url": "https://neonyke.davidkozdra.workers.dev/css/style.css",
+            "transferBytes": 90273,
+            "decodedBytes": 437186
+          },
+          {
+            "url": "https://neonyke.davidkozdra.workers.dev/js/game/combat.js",
+            "transferBytes": 85999,
+            "decodedBytes": 334722
+          },
+          {
+            "url": "https://neonyke.davidkozdra.workers.dev/js/ui/controller.js",
+            "transferBytes": 67628,
+            "decodedBytes": 288408
+          },
+          {
+            "url": "https://neonyke.davidkozdra.workers.dev/js/game/enemies.js",
+            "transferBytes": 63390,
+            "decodedBytes": 250727
+          }
+        ]
+      },
+      {
+        "kind": "service-worker-warm",
+        "bootReadyMs": 252.10000000009313,
+        "lcp": {
+          "timeMs": 60,
+          "element": "boot-loading__mark",
+          "url": "https://neonyke.davidkozdra.workers.dev/assets/icons/icon-128x128.png"
+        },
+        "cls": 3.701527913411458e-05,
+        "ttfbMs": 1.3999999999068677,
+        "domContentLoadedMs": 85.5,
+        "loadMs": 145.6999999997206,
+        "fcpMs": 60,
+        "controlled": true,
+        "pageResources": 202,
+        "pageTransferBytes": 0,
+        "largestResources": [
+          {
+            "url": "https://neonyke.davidkozdra.workers.dev/assets/fonts/VT323-Regular.woff2",
+            "transferBytes": 0,
+            "decodedBytes": 17936
+          },
+          {
+            "url": "https://neonyke.davidkozdra.workers.dev/css/style.css",
+            "transferBytes": 0,
+            "decodedBytes": 437186
+          },
+          {
+            "url": "https://neonyke.davidkozdra.workers.dev/css/theme-princess.css",
+            "transferBytes": 0,
+            "decodedBytes": 30502
+          },
+          {
+            "url": "https://neonyke.davidkozdra.workers.dev/css/mobile.css",
+            "transferBytes": 0,
+            "decodedBytes": 87583
+          },
+          {
+            "url": "https://neonyke.davidkozdra.workers.dev/assets/fonts/PressStart2P-Latin.woff2",
+            "transferBytes": 0,
+            "decodedBytes": 12512
+          },
+          {
+            "url": "https://neonyke.davidkozdra.workers.dev/css/touch-controls.css",
+            "transferBytes": 0,
+            "decodedBytes": 9478
+          },
+          {
+            "url": "https://neonyke.davidkozdra.workers.dev/css/panel-borders.css",
+            "transferBytes": 0,
+            "decodedBytes": 519
+          },
+          {
+            "url": "https://neonyke.davidkozdra.workers.dev/css/tutorial.css",
+            "transferBytes": 0,
+            "decodedBytes": 14976
+          }
+        ]
+      }
+    ],
+    "serviceWorkerControlledMs": 4573.100000000093,
+    "caches": [
+      {
+        "name": "neonyke-precache-086b64d690d07e3a",
+        "entries": 239
+      }
+    ],
+    "finishedAt": "2026-12-13T22:04:30.364Z"
+  },
+  "keyboardMouse": {
+    "baseUrl": "https://neonyke.davidkozdra.workers.dev",
+    "startedAt": "2026-12-13T21:55:27.795Z",
+    "errors": [],
+    "input": {
+      "movement": [
+        {
+          "code": "KeyW",
+          "projectedMovementDelayMs": 39.200000000186265
+        },
+        {
+          "code": "KeyD",
+          "projectedMovementDelayMs": 27.199999999720603
+        },
+        {
+          "code": "KeyS",
+          "projectedMovementDelayMs": 22.799999999813735
+        },
+        {
+          "code": "KeyA",
+          "projectedMovementDelayMs": 29.100000000093132
+        },
+        {
+          "code": "KeyW",
+          "projectedMovementDelayMs": 7.900000000372529
+        },
+        {
+          "code": "KeyD",
+          "projectedMovementDelayMs": 32.700000000186265
+        },
+        {
+          "code": "KeyS",
+          "projectedMovementDelayMs": 27.299999999813735
+        },
+        {
+          "code": "KeyA",
+          "projectedMovementDelayMs": 22.700000000186265
+        },
+        {
+          "code": "KeyW",
+          "projectedMovementDelayMs": 30.5
+        },
+        {
+          "code": "KeyD",
+          "projectedMovementDelayMs": 5
+        },
+        {
+          "code": "KeyS",
+          "projectedMovementDelayMs": 28.899999999906868
+        },
+        {
+          "code": "KeyA",
+          "projectedMovementDelayMs": 24.199999999720603
+        },
+        {
+          "code": "KeyW",
+          "projectedMovementDelayMs": 31.90000000037253
+        },
+        {
+          "code": "KeyD",
+          "projectedMovementDelayMs": 27
+        },
+        {
+          "code": "KeyS",
+          "projectedMovementDelayMs": 6.399999999906868
+        },
+        {
+          "code": "KeyA",
+          "projectedMovementDelayMs": 31.600000000093132
+        },
+        {
+          "code": "KeyW",
+          "projectedMovementDelayMs": 26.399999999906868
+        },
+        {
+          "code": "KeyD",
+          "projectedMovementDelayMs": 22
+        },
+        {
+          "code": "KeyS",
+          "projectedMovementDelayMs": 29.799999999813735
+        },
+        {
+          "code": "KeyA",
+          "projectedMovementDelayMs": 24.199999999720603
+        },
+        {
+          "code": "KeyW",
+          "projectedMovementDelayMs": 31.399999999906868
+        },
+        {
+          "code": "KeyD",
+          "projectedMovementDelayMs": 27.100000000093132
+        },
+        {
+          "code": "KeyS",
+          "projectedMovementDelayMs": 21.799999999813735
+        },
+        {
+          "code": "KeyA",
+          "projectedMovementDelayMs": 30.399999999906868
+        },
+        {
+          "code": "KeyW",
+          "projectedMovementDelayMs": 24.899999999906868
+        },
+        {
+          "code": "KeyD",
+          "projectedMovementDelayMs": 30.899999999906868
+        },
+        {
+          "code": "KeyS",
+          "projectedMovementDelayMs": 25.399999999906868
+        },
+        {
+          "code": "KeyA",
+          "projectedMovementDelayMs": 18.600000000093132
+        },
+        {
+          "code": "KeyW",
+          "projectedMovementDelayMs": 29.800000000279397
+        },
+        {
+          "code": "KeyD",
+          "projectedMovementDelayMs": 24.799999999813735
+        },
+        {
+          "code": "KeyS",
+          "projectedMovementDelayMs": 33.200000000186265
+        },
+        {
+          "code": "KeyA",
+          "projectedMovementDelayMs": 26
+        }
+      ],
+      "predictions": [
+        {
+          "eventType": "PLAYER_ATTACKED",
+          "handlerDelayMs": 0.8999999999068677,
+          "completedMs": 1
+        },
+        {
+          "eventType": "PLAYER_ATTACKED",
+          "handlerDelayMs": 0.20000000018626451,
+          "completedMs": 0.3000000002793968
+        },
+        {
+          "eventType": "PLAYER_ATTACKED",
+          "handlerDelayMs": 0.10000000009313226,
+          "completedMs": 0.10000000009313226
+        },
+        {
+          "eventType": "PLAYER_ATTACKED",
+          "handlerDelayMs": 0.20000000018626451,
+          "completedMs": 0.20000000018626451
+        },
+        {
+          "eventType": "PLAYER_ATTACKED",
+          "handlerDelayMs": 0.3000000002793968,
+          "completedMs": 0.3000000002793968
+        },
+        {
+          "eventType": "PLAYER_ATTACKED",
+          "handlerDelayMs": 0.19999999972060323,
+          "completedMs": 0.19999999972060323
+        },
+        {
+          "eventType": "PLAYER_ATTACKED",
+          "handlerDelayMs": 0.19999999972060323,
+          "completedMs": 0.2999999998137355
+        },
+        {
+          "eventType": "PLAYER_ATTACKED",
+          "handlerDelayMs": 0.20000000018626451,
+          "completedMs": 0.20000000018626451
+        },
+        {
+          "eventType": "PLAYER_ATTACKED",
+          "handlerDelayMs": 0.3000000002793968,
+          "completedMs": 0.39999999990686774
+        },
+        {
+          "eventType": "PLAYER_ATTACKED",
+          "handlerDelayMs": 0.19999999972060323,
+          "completedMs": 0.19999999972060323
+        },
+        {
+          "eventType": "PLAYER_ATTACKED",
+          "handlerDelayMs": 0.19999999972060323,
+          "completedMs": 0.19999999972060323
+        },
+        {
+          "eventType": "PLAYER_ATTACKED",
+          "handlerDelayMs": 0.10000000009313226,
+          "completedMs": 0.10000000009313226
+        },
+        {
+          "eventType": "PLAYER_ATTACKED",
+          "handlerDelayMs": 0.10000000009313226,
+          "completedMs": 0.10000000009313226
+        },
+        {
+          "eventType": "PLAYER_ATTACKED",
+          "handlerDelayMs": 0.10000000009313226,
+          "completedMs": 0.10000000009313226
+        },
+        {
+          "eventType": "PLAYER_ATTACKED",
+          "handlerDelayMs": 0.10000000009313226,
+          "completedMs": 0.10000000009313226
+        },
+        {
+          "eventType": "PLAYER_ATTACKED",
+          "handlerDelayMs": 0.10000000009313226,
+          "completedMs": 0.10000000009313226
+        },
+        {
+          "eventType": "PLAYER_ATTACKED",
+          "handlerDelayMs": 0,
+          "completedMs": 0.10000000009313226
+        },
+        {
+          "eventType": "PLAYER_ATTACKED",
+          "handlerDelayMs": 0,
+          "completedMs": 0
+        },
+        {
+          "eventType": "PLAYER_ATTACKED",
+          "handlerDelayMs": 0.19999999972060323,
+          "completedMs": 0.19999999972060323
+        },
+        {
+          "eventType": "PLAYER_ATTACKED",
+          "handlerDelayMs": 0,
+          "completedMs": 0.10000000009313226
+        },
+        {
+          "eventType": "PLAYER_ATTACKED",
+          "handlerDelayMs": 0.10000000009313226,
+          "completedMs": 0.20000000018626451
+        },
+        {
+          "eventType": "PLAYER_ATTACKED",
+          "handlerDelayMs": 0.20000000018626451,
+          "completedMs": 0.20000000018626451
+        },
+        {
+          "eventType": "PLAYER_ATTACKED",
+          "handlerDelayMs": 0.10000000009313226,
+          "completedMs": 0.20000000018626451
+        },
+        {
+          "eventType": "PLAYER_ATTACKED",
+          "handlerDelayMs": 0.09999999962747097,
+          "completedMs": 0.09999999962747097
+        },
+        {
+          "eventType": "PLAYER_ATTACKED",
+          "handlerDelayMs": 0.20000000018626451,
+          "completedMs": 0.20000000018626451
+        },
+        {
+          "eventType": "PLAYER_ATTACKED",
+          "handlerDelayMs": 0.19999999972060323,
+          "completedMs": 0.19999999972060323
+        },
+        {
+          "eventType": "PLAYER_ATTACKED",
+          "handlerDelayMs": 0,
+          "completedMs": 0
+        },
+        {
+          "eventType": "PLAYER_ATTACKED",
+          "handlerDelayMs": 0.20000000018626451,
+          "completedMs": 0.20000000018626451
+        },
+        {
+          "eventType": "PLAYER_ATTACKED",
+          "handlerDelayMs": 0.09999999962747097,
+          "completedMs": 0.09999999962747097
+        },
+        {
+          "eventType": "PLAYER_ATTACKED",
+          "handlerDelayMs": 0.10000000009313226,
+          "completedMs": 0.10000000009313226
+        },
+        {
+          "eventType": "PLAYER_ATTACKED",
+          "handlerDelayMs": 0.20000000018626451,
+          "completedMs": 0.20000000018626451
+        },
+        {
+          "eventType": "PLAYER_ATTACKED",
+          "handlerDelayMs": 0.10000000009313226,
+          "completedMs": 0.10000000009313226
+        }
+      ],
+      "finalStatus": "running",
+      "downed": false,
+      "network": {
+        "buildVersion": "1.0.0-campaign-parity-v42",
+        "contentHash": "shared-neo-campaign-parity-v30",
+        "diagnosticSessionId": null,
+        "counts": {
+          "actionSent": 32,
+          "accepted": 32,
+          "rejected": 0,
+          "interruptedActions": 0,
+          "inputSent": 160,
+          "pingsSent": 17,
+          "messages": 230
+        },
+        "rejections": {},
+        "pendingActions": 0,
+        "pendingInputs": 0,
+        "timings": {
+          "rtt": {
+            "count": 17,
+            "p50": 26.5,
+            "p95": 66.2,
+            "p99": 66.2,
+            "max": 66.20000000018626,
+            "mean": 28.941176470725196,
+            "over1000Ms": 0
+          },
+          "inputAck": {
+            "count": 160,
+            "p50": 86.6,
+            "p95": 137.5,
+            "p99": 193.8,
+            "max": 220.39999999990687,
+            "mean": 87.33874999997788,
+            "over1000Ms": 0
+          },
+          "actionAccepted": {
+            "count": 32,
+            "p50": 56.2,
+            "p95": 79.6,
+            "p99": 143.2,
+            "max": 143.1999999997206,
+            "mean": 60.13437500002328,
+            "over1000Ms": 0
+          },
+          "actionRejected": {
+            "count": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": 0,
+            "mean": null,
+            "over1000Ms": 0
+          },
+          "clientMessage": {
+            "count": 230,
+            "p50": 0.6,
+            "p95": 1,
+            "p99": 1.1,
+            "max": 1.7999999998137355,
+            "mean": 0.5656521738972515,
+            "over1000Ms": 0
+          },
+          "longTask": {
+            "count": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": 0,
+            "mean": null,
+            "over1000Ms": 0
+          }
+        },
+        "diagnostics": {
+          "enabled": false,
+          "diagnosticSessionId": null,
+          "startedAt": 0,
+          "rttMs": 31,
+          "jitterMs": 16.67387125032944,
+          "snapshots": 179,
+          "snapshotBytes": 114567,
+          "maxSnapshotBytes": 5420,
+          "resyncRequests": 0,
+          "lastSnapshotAt": 1797198949866,
+          "clockOffsetMs": -43.20637529589351,
+          "clockOffsetSamples": 18,
+          "rebasedSnapshots": 3
+        },
+        "resources": 221,
+        "memory": {
+          "usedJSHeapSize": 24500000,
+          "totalJSHeapSize": 37300000
+        }
+      },
+      "framesSummary": {
+        "count": 1065,
+        "p50Ms": 16.7,
+        "p95Ms": 16.8,
+        "maxMs": 33.3
+      }
+    },
+    "finishedAt": "2026-12-13T21:55:50.032Z"
+  },
+  "cpuProfileSummary": {
+    "sampledSeconds": 180.34227,
+    "self": [
+      {
+        "seconds": 101.576405,
+        "function": "(idle)",
+        "url": "",
+        "line": 0
+      },
+      {
+        "seconds": 47.242318,
+        "function": "(program)",
+        "url": "",
+        "line": 0
+      },
+      {
+        "seconds": 2.334037,
+        "function": "cloneSerializable",
+        "url": "https://neonyke.davidkozdra.workers.dev/js/simulation/GameState.js",
+        "line": 19
+      },
+      {
+        "seconds": 2.127532,
+        "function": "drawImage",
+        "url": "",
+        "line": 0
+      },
+      {
+        "seconds": 1.748599,
+        "function": "drawPlayerSlot",
+        "url": "https://neonyke.davidkozdra.workers.dev/js/draw/entities.js",
+        "line": 2226
+      },
+      {
+        "seconds": 1.563395,
+        "function": "drawStatusIconBadge",
+        "url": "https://neonyke.davidkozdra.workers.dev/js/draw/entities.js",
+        "line": 1058
+      },
+      {
+        "seconds": 0.803471,
+        "function": "updateHud",
+        "url": "https://neonyke.davidkozdra.workers.dev/js/game/hud.js",
+        "line": 702
+      },
+      {
+        "seconds": 0.726382,
+        "function": "getBoundingClientRect",
+        "url": "",
+        "line": 0
+      },
+      {
+        "seconds": 0.680795,
+        "function": "",
+        "url": "https://neonyke.davidkozdra.workers.dev/js/draw/hud.js",
+        "line": 24
+      },
+      {
+        "seconds": 0.66386,
+        "function": "(garbage collector)",
+        "url": "",
+        "line": 0
+      },
+      {
+        "seconds": 0.634753,
+        "function": "",
+        "url": "https://neonyke.davidkozdra.workers.dev/js/rendering/NetworkGameView.js",
+        "line": 3372
+      },
+      {
+        "seconds": 0.611348,
+        "function": "getSettingsActiveTheme",
+        "url": "https://neonyke.davidkozdra.workers.dev/js/game/player.js",
+        "line": 341
+      },
+      {
+        "seconds": 0.561379,
+        "function": "",
+        "url": "https://neonyke.davidkozdra.workers.dev/js/rendering/NetworkGameView.js",
+        "line": 530
+      },
+      {
+        "seconds": 0.555331,
+        "function": "fillRect",
+        "url": "",
+        "line": 0
+      },
+      {
+        "seconds": 0.53652,
+        "function": "renderPlayerStatsPanel",
+        "url": "https://neonyke.davidkozdra.workers.dev/js/game/hud.js",
+        "line": 502
+      },
+      {
+        "seconds": 0.360063,
+        "function": "",
+        "url": "https://neonyke.davidkozdra.workers.dev/js/draw/props.js",
+        "line": 1052
+      },
+      {
+        "seconds": 0.334231,
+        "function": "setProperty",
+        "url": "",
+        "line": 0
+      },
+      {
+        "seconds": 0.26885,
+        "function": "fill",
+        "url": "",
+        "line": 0
+      },
+      {
+        "seconds": 0.268417,
+        "function": "save",
+        "url": "",
+        "line": 0
+      },
+      {
+        "seconds": 0.26277,
+        "function": "",
+        "url": "https://neonyke.davidkozdra.workers.dev/js/rendering/NetworkGameView.js",
+        "line": 3294
+      }
+    ],
+    "inclusive": [
+      {
+        "seconds": 180.34227,
+        "function": "(root)",
+        "url": "",
+        "line": 0
+      },
+      {
+        "seconds": 101.576405,
+        "function": "(idle)",
+        "url": "",
+        "line": 0
+      },
+      {
+        "seconds": 47.242318,
+        "function": "(program)",
+        "url": "",
+        "line": 0
+      },
+      {
+        "seconds": 25.366989,
+        "function": "loop",
+        "url": "https://neonyke.davidkozdra.workers.dev/js/core/update.js",
+        "line": 126
+      },
+      {
+        "seconds": 20.308231,
+        "function": "measuredDraw",
+        "url": "",
+        "line": 85
+      },
+      {
+        "seconds": 20.24813,
+        "function": "draw",
+        "url": "https://neonyke.davidkozdra.workers.dev/js/draw/environment.js",
+        "line": 2
+      },
+      {
+        "seconds": 11.260161,
+        "function": "drawWorldViewport",
+        "url": "https://neonyke.davidkozdra.workers.dev/js/draw/viewport.js",
+        "line": 2
+      },
+      {
+        "seconds": 6.415067,
+        "function": "syncPresentation",
+        "url": "https://neonyke.davidkozdra.workers.dev/js/rendering/NetworkGameView.js",
+        "line": 3880
+      },
+      {
+        "seconds": 5.010315,
+        "function": "updateHud",
+        "url": "https://neonyke.davidkozdra.workers.dev/js/game/hud.js",
+        "line": 702
+      },
+      {
+        "seconds": 4.580098,
+        "function": "tick",
+        "url": "https://neonyke.davidkozdra.workers.dev/js/ui/controller.js",
+        "line": 3436
+      },
+      {
+        "seconds": 4.30473,
+        "function": "",
+        "url": "https://neonyke.davidkozdra.workers.dev/js/core/perf.js",
+        "line": 433
+      },
+      {
+        "seconds": 2.948233,
+        "function": "",
+        "url": "https://neonyke.davidkozdra.workers.dev/js/draw/viewport.js",
+        "line": 78
+      },
+      {
+        "seconds": 2.599821,
+        "function": "drawEnemies",
+        "url": "https://neonyke.davidkozdra.workers.dev/js/draw/entities.js",
+        "line": 1438
+      },
+      {
+        "seconds": 2.511749,
+        "function": "",
+        "url": "https://neonyke.davidkozdra.workers.dev/js/draw/entities.js",
+        "line": 1446
+      },
+      {
+        "seconds": 2.359552,
+        "function": "cloneSerializable",
+        "url": "https://neonyke.davidkozdra.workers.dev/js/simulation/GameState.js",
+        "line": 19
+      },
+      {
+        "seconds": 2.299968,
+        "function": "drawPlayerSlot",
+        "url": "https://neonyke.davidkozdra.workers.dev/js/draw/entities.js",
+        "line": 2226
+      },
+      {
+        "seconds": 2.294706,
+        "function": "_updateHud",
+        "url": "https://neonyke.davidkozdra.workers.dev/js/rendering/NetworkGameView.js",
+        "line": 4259
+      },
+      {
+        "seconds": 2.127532,
+        "function": "drawImage",
+        "url": "",
+        "line": 0
+      },
+      {
+        "seconds": 2.097193,
+        "function": "snapshot",
+        "url": "https://neonyke.davidkozdra.workers.dev/js/simulation/GameState.js",
+        "line": 135
+      },
+      {
+        "seconds": 2.096129,
+        "function": "toJSON",
+        "url": "https://neonyke.davidkozdra.workers.dev/js/simulation/GameState.js",
+        "line": 145
+      },
+      {
+        "seconds": 2.079074,
+        "function": "normalizeRecord",
+        "url": "https://neonyke.davidkozdra.workers.dev/js/simulation/GameState.js",
+        "line": 69
+      },
+      {
+        "seconds": 2.052926,
+        "function": "_notify",
+        "url": "https://neonyke.davidkozdra.workers.dev/js/multiplayer/BrowserMultiplayerSession.js",
+        "line": 321
+      },
+      {
+        "seconds": 2.05249,
+        "function": "",
+        "url": "https://neonyke.davidkozdra.workers.dev/js/multiplayer/CloudflareWebSocketTransport.js",
+        "line": 192
+      },
+      {
+        "seconds": 2.050806,
+        "function": "",
+        "url": "https://neonyke.davidkozdra.workers.dev/js/multiplayer/BrowserMultiplayerSession.js",
+        "line": 329
+      },
+      {
+        "seconds": 2.046846,
+        "function": "drawMinimap",
+        "url": "https://neonyke.davidkozdra.workers.dev/js/draw/hud.js",
+        "line": 950
+      }
+    ]
+  },
+  "incompleteFourCanvas": {
+    "startedAt": null,
+    "finishedAt": null,
+    "seconds": 180,
+    "renderedClients": 4,
+    "gates": null,
+    "failure": "Test bot navigation stalled for player-2: {\"floor\":2,\"roomId\":\"room-4-4\",\"characterKey\":\"gelleh\",\"position\":{\"x\":554.5,\"y\":423.375},\"target\":{\"x\":450,\"y\":0},\"waypoint\":{\"x\":450,\"y\":0},\"moveX\":-0.23963437855099715,\"moveY\":-0.9708632059237169,\"stopDistance\":0,\"stationaryMs\":62047,\"enemiesInRoom\":0,\"leaderId\":\"player-1\",\"leaderRoomId\":\"room-4-0\"}",
+    "disruptions": [
+      {
+        "kind": "shared-pause",
+        "frozenTicks": [
+          722,
+          722,
+          722,
+          722
+        ]
+      },
+      {
+        "kind": "socket-reconnect",
+        "playerId": "player-2",
+        "recoveryMs": 1463.1
+      },
+      {
+        "kind": "socket-reconnect",
+        "playerId": "player-4",
+        "recoveryMs": 1351.6
+      }
+    ],
+    "errors": [],
+    "clients": [
+      {
+        "index": 0,
+        "rendered": true,
+        "floors": [
+          1,
+          2
+        ],
+        "steadyMs": 131655.4,
+        "authorityTicksPerSecond": 19.992,
+        "frameMs": {
+          "samples": 2503,
+          "p50": 50,
+          "p95": 83.4,
+          "p99": 116.7,
+          "max": 166.7,
+          "mean": 52.5,
+          "overflowAbove1000Ms": 0
+        },
+        "drawMs": {
+          "samples": 2507,
+          "p50": 2.2,
+          "p95": 3.6,
+          "p99": 5,
+          "max": 15.1,
+          "mean": 2.28,
+          "overflowAbove1000Ms": 0
+        },
+        "snapshotGapMs": {
+          "samples": 1308,
+          "p50": 99.2,
+          "p95": 113.1,
+          "p99": 152.4,
+          "max": 271.1,
+          "mean": 100.3,
+          "overflowAbove1000Ms": 0
+        },
+        "activeCombatMs": 32750,
+        "errors": [],
+        "supportsAbilityRelease": null,
+        "roomsVisited": 12,
+        "enemyDefeats": 30,
+        "hero": "princess",
+        "network": {
+          "buildVersion": "1.0.0-campaign-parity-v42",
+          "contentHash": "shared-neo-campaign-parity-v30",
+          "counts": {
+            "actionSent": 125,
+            "accepted": 125,
+            "rejected": 0,
+            "interruptedActions": 0,
+            "inputSent": 3398,
+            "pingsSent": 138,
+            "messages": 1870
+          },
+          "rejections": {},
+          "pendingActions": 0,
+          "timings": {
+            "rtt": {
+              "count": 138,
+              "p50": 40.2,
+              "p95": 60.2,
+              "p99": 69.4,
+              "max": 78.20000000018626,
+              "mean": 41.094202898611464,
+              "over1000Ms": 0
+            },
+            "inputAck": {
+              "count": 3386,
+              "p50": 99.6,
+              "p95": 147.1,
+              "p99": 198,
+              "max": 318.30000000004657,
+              "mean": 100.65035440048301,
+              "over1000Ms": 0
+            },
+            "actionAccepted": {
+              "count": 125,
+              "p50": 84.9,
+              "p95": 107.8,
+              "p99": 124.5,
+              "max": 175.89999999990687,
+              "mean": 83.04959999996983,
+              "over1000Ms": 0
+            },
+            "actionRejected": {
+              "count": 0,
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": 0,
+              "mean": null,
+              "over1000Ms": 0
+            },
+            "clientMessage": {
+              "count": 1870,
+              "p50": 0.6,
+              "p95": 1.3,
+              "p99": 1.7,
+              "max": 2.6000000000931323,
+              "mean": 0.6056149732650203,
+              "over1000Ms": 0
+            },
+            "longTask": {
+              "count": 0,
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": 0,
+              "mean": null,
+              "over1000Ms": 0
+            }
+          },
+          "slowSamples": null,
+          "transitions": null
+        },
+        "resyncRequests": 0,
+        "payloadBytes": {
+          "receivedBytes": 1923346,
+          "sentBytes": 966063,
+          "receivedFrames": 1940,
+          "sentFrames": 5092
+        }
+      },
+      {
+        "index": 1,
+        "rendered": true,
+        "floors": [
+          1,
+          2
+        ],
+        "steadyMs": 131653.2,
+        "authorityTicksPerSecond": 20.007,
+        "frameMs": {
+          "samples": 2515,
+          "p50": 50,
+          "p95": 83.4,
+          "p99": 116.7,
+          "max": 150,
+          "mean": 52.24,
+          "overflowAbove1000Ms": 0
+        },
+        "drawMs": {
+          "samples": 2519,
+          "p50": 1.5,
+          "p95": 2.4,
+          "p99": 2.9,
+          "max": 12.4,
+          "mean": 1.36,
+          "overflowAbove1000Ms": 0
+        },
+        "snapshotGapMs": {
+          "samples": 1313,
+          "p50": 99.3,
+          "p95": 111.2,
+          "p99": 144.5,
+          "max": 192.5,
+          "mean": 99.99,
+          "overflowAbove1000Ms": 0
+        },
+        "activeCombatMs": 500,
+        "errors": [
+          {
+            "type": "BOT_ERROR",
+            "message": "Invalid protocol message: payload.action has an unsupported value"
+          },
+          {
+            "type": "BOT_ERROR",
+            "message": "Invalid protocol message: payload.action has an unsupported value"
+          },
+          {
+            "type": "BOT_ERROR",
+            "message": "Invalid protocol message: payload.action has an unsupported value"
+          },
+          {
+            "type": "BOT_ERROR",
+            "message": "Invalid protocol message: payload.action has an unsupported value"
+          },
+          {
+            "type": "BOT_ERROR",
+            "message": "Invalid protocol message: payload.action has an unsupported value"
+          },
+          {
+            "type": "BOT_ERROR",
+            "message": "Invalid protocol message: payload.action has an unsupported value"
+          },
+          {
+            "type": "BOT_ERROR",
+            "message": "Invalid protocol message: payload.action has an unsupported value"
+          },
+          {
+            "type": "BOT_ERROR",
+            "message": "Invalid protocol message: payload.action has an unsupported value"
+          },
+          {
+            "type": "BOT_ERROR",
+            "message": "Invalid protocol message: payload.action has an unsupported value"
+          },
+          {
+            "type": "BOT_ERROR",
+            "message": "Invalid protocol message: payload.action has an unsupported value"
+          },
+          {
+            "type": "BOT_ERROR",
+            "message": "Invalid protocol message: payload.action has an unsupported value"
+          },
+          {
+            "type": "BOT_ERROR",
+            "message": "Invalid protocol message: payload.action has an unsupported value"
+          },
+          {
+            "type": "BOT_ERROR",
+            "message": "Invalid protocol message: payload.action has an unsupported value"
+          },
+          {
+            "type": "BOT_ERROR",
+            "message": "Invalid protocol message: payload.action has an unsupported value"
+          },
+          {
+            "type": "BOT_ERROR",
+            "message": "Invalid protocol message: payload.action has an unsupported value"
+          },
+          {
+            "type": "BOT_ERROR",
+            "message": "Invalid protocol message: payload.action has an unsupported value"
+          },
+          {
+            "type": "BOT_ERROR",
+            "message": "Invalid protocol message: payload.action has an unsupported value"
+          },
+          {
+            "type": "BOT_ERROR",
+            "message": "Invalid protocol message: payload.action has an unsupported value"
+          },
+          {
+            "type": "BOT_ERROR",
+            "message": "Invalid protocol message: payload.action has an unsupported value"
+          },
+          {
+            "type": "BOT_ERROR",
+            "message": "Invalid protocol message: payload.action has an unsupported value"
+          }
+        ],
+        "supportsAbilityRelease": null,
+        "roomsVisited": 2,
+        "enemyDefeats": 29,
+        "hero": "gelleh",
+        "network": {
+          "buildVersion": "1.0.0-campaign-parity-v42",
+          "contentHash": "shared-neo-campaign-parity-v30",
+          "counts": {
+            "actionSent": 4,
+            "accepted": 2,
+            "rejected": 1,
+            "interruptedActions": 1,
+            "inputSent": 512,
+            "pingsSent": 138,
+            "messages": 1876
+          },
+          "rejections": {
+            "COOLDOWN_OR_INVALID": 1
+          },
+          "pendingActions": 0,
+          "timings": {
+            "rtt": {
+              "count": 138,
+              "p50": 40.3,
+              "p95": 53.3,
+              "p99": 64.1,
+              "max": 77.10000000009313,
+              "mean": 40.97826086962933,
+              "over1000Ms": 0
+            },
+            "inputAck": {
+              "count": 512,
+              "p50": 97.6,
+              "p95": 153.5,
+              "p99": 182.6,
+              "max": 268.69999999995343,
+              "mean": 100.59941406251392,
+              "over1000Ms": 0
+            },
+            "actionAccepted": {
+              "count": 2,
+              "p50": 123.1,
+              "p95": 123.1,
+              "p99": 123.1,
+              "max": 123.10000000009313,
+              "mean": 123.10000000009313,
+              "over1000Ms": 0
+            },
+            "actionRejected": {
+              "count": 1,
+              "p50": 79.8,
+              "p95": 79.8,
+              "p99": 79.8,
+              "max": 79.80000000004657,
+              "mean": 79.80000000004657,
+              "over1000Ms": 0
+            },
+            "clientMessage": {
+              "count": 1876,
+              "p50": 0.6,
+              "p95": 1,
+              "p99": 1.4,
+              "max": 2.5,
+              "mean": 0.5329957356012966,
+              "over1000Ms": 0
+            },
+            "longTask": {
+              "count": 0,
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": 0,
+              "mean": null,
+              "over1000Ms": 0
+            }
+          },
+          "slowSamples": null,
+          "transitions": null
+        },
+        "resyncRequests": 0,
+        "payloadBytes": {
+          "receivedBytes": 1367098,
+          "sentBytes": 301290,
+          "receivedFrames": 1926,
+          "sentFrames": 2008
+        }
+      },
+      {
+        "index": 2,
+        "rendered": true,
+        "floors": [
+          1,
+          2
+        ],
+        "steadyMs": 131653.3,
+        "authorityTicksPerSecond": 19.992,
+        "frameMs": {
+          "samples": 2512,
+          "p50": 50,
+          "p95": 83.4,
+          "p99": 116.7,
+          "max": 166.6,
+          "mean": 52.3,
+          "overflowAbove1000Ms": 0
+        },
+        "drawMs": {
+          "samples": 2516,
+          "p50": 2.1,
+          "p95": 3.4,
+          "p99": 4.6,
+          "max": 13.4,
+          "mean": 2.12,
+          "overflowAbove1000Ms": 0
+        },
+        "snapshotGapMs": {
+          "samples": 1308,
+          "p50": 99.2,
+          "p95": 112.1,
+          "p99": 158.4,
+          "max": 232.3,
+          "mean": 100.3,
+          "overflowAbove1000Ms": 0
+        },
+        "activeCombatMs": 13400,
+        "errors": [],
+        "supportsAbilityRelease": null,
+        "roomsVisited": 11,
+        "enemyDefeats": 30,
+        "hero": "thorn_knight",
+        "network": {
+          "buildVersion": "1.0.0-campaign-parity-v42",
+          "contentHash": "shared-neo-campaign-parity-v30",
+          "counts": {
+            "actionSent": 58,
+            "accepted": 47,
+            "rejected": 11,
+            "interruptedActions": 0,
+            "inputSent": 3355,
+            "pingsSent": 138,
+            "messages": 1881
+          },
+          "rejections": {
+            "COOLDOWN_OR_INVALID": 11
+          },
+          "pendingActions": 0,
+          "timings": {
+            "rtt": {
+              "count": 138,
+              "p50": 44.2,
+              "p95": 59.8,
+              "p99": 78.2,
+              "max": 81.30000000004657,
+              "mean": 45.19130434781023,
+              "over1000Ms": 0
+            },
+            "inputAck": {
+              "count": 3342,
+              "p50": 101,
+              "p95": 148.3,
+              "p99": 200.7,
+              "max": 313,
+              "mean": 101.61373429088111,
+              "over1000Ms": 0
+            },
+            "actionAccepted": {
+              "count": 47,
+              "p50": 86.6,
+              "p95": 127,
+              "p99": 127.1,
+              "max": 127.0999999998603,
+              "mean": 88.22765957446214,
+              "over1000Ms": 0
+            },
+            "actionRejected": {
+              "count": 11,
+              "p50": 78.6,
+              "p95": 187.4,
+              "p99": 187.4,
+              "max": 187.39999999990687,
+              "mean": 83.01818181811409,
+              "over1000Ms": 0
+            },
+            "clientMessage": {
+              "count": 1881,
+              "p50": 0.6,
+              "p95": 1.3,
+              "p99": 1.7,
+              "max": 2.5999999998603016,
+              "mean": 0.5870281765034451,
+              "over1000Ms": 0
+            },
+            "longTask": {
+              "count": 0,
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": 0,
+              "mean": null,
+              "over1000Ms": 0
+            }
+          },
+          "slowSamples": null,
+          "transitions": null
+        },
+        "resyncRequests": 0,
+        "payloadBytes": {
+          "receivedBytes": 1831079,
+          "sentBytes": 915401,
+          "receivedFrames": 1939,
+          "sentFrames": 4941
+        }
+      },
+      {
+        "index": 3,
+        "rendered": true,
+        "floors": [
+          1,
+          2
+        ],
+        "steadyMs": 131653.5,
+        "authorityTicksPerSecond": 20.007,
+        "frameMs": {
+          "samples": 2515,
+          "p50": 50,
+          "p95": 83.4,
+          "p99": 116.7,
+          "max": 316.6,
+          "mean": 52.21,
+          "overflowAbove1000Ms": 0
+        },
+        "drawMs": {
+          "samples": 2519,
+          "p50": 2.1,
+          "p95": 3.5,
+          "p99": 4.9,
+          "max": 12.7,
+          "mean": 2.22,
+          "overflowAbove1000Ms": 0
+        },
+        "snapshotGapMs": {
+          "samples": 1313,
+          "p50": 99.2,
+          "p95": 112.1,
+          "p99": 144.5,
+          "max": 191.5,
+          "mean": 99.99,
+          "overflowAbove1000Ms": 0
+        },
+        "activeCombatMs": 16600,
+        "errors": [],
+        "supportsAbilityRelease": null,
+        "roomsVisited": 12,
+        "enemyDefeats": 30,
+        "hero": "metao",
+        "network": {
+          "buildVersion": "1.0.0-campaign-parity-v42",
+          "contentHash": "shared-neo-campaign-parity-v30",
+          "counts": {
+            "actionSent": 74,
+            "accepted": 45,
+            "rejected": 29,
+            "interruptedActions": 0,
+            "inputSent": 3346,
+            "pingsSent": 138,
+            "messages": 1904
+          },
+          "rejections": {
+            "COOLDOWN_OR_INVALID": 29
+          },
+          "pendingActions": 0,
+          "timings": {
+            "rtt": {
+              "count": 138,
+              "p50": 43.6,
+              "p95": 61,
+              "p99": 82.7,
+              "max": 102,
+              "mean": 45.04492753622142,
+              "over1000Ms": 0
+            },
+            "inputAck": {
+              "count": 3339,
+              "p50": 100.8,
+              "p95": 146.8,
+              "p99": 182.7,
+              "max": 254.0999999998603,
+              "mean": 100.91928721170538,
+              "over1000Ms": 0
+            },
+            "actionAccepted": {
+              "count": 45,
+              "p50": 96.5,
+              "p95": 141.1,
+              "p99": 141.2,
+              "max": 141.19999999995343,
+              "mean": 93.60666666666253,
+              "over1000Ms": 0
+            },
+            "actionRejected": {
+              "count": 29,
+              "p50": 86.2,
+              "p95": 115.8,
+              "p99": 118.3,
+              "max": 118.30000000004657,
+              "mean": 85.06896551722532,
+              "over1000Ms": 0
+            },
+            "clientMessage": {
+              "count": 1904,
+              "p50": 0.6,
+              "p95": 1.2,
+              "p99": 1.6,
+              "max": 2.300000000046566,
+              "mean": 0.5799894957985884,
+              "over1000Ms": 0
+            },
+            "longTask": {
+              "count": 0,
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": 0,
+              "mean": null,
+              "over1000Ms": 0
+            }
+          },
+          "slowSamples": null,
+          "transitions": null
+        },
+        "resyncRequests": 0,
+        "payloadBytes": {
+          "receivedBytes": 1873084,
+          "sentBytes": 924294,
+          "receivedFrames": 1972,
+          "sentFrames": 4988
+        }
+      }
+    ]
+  },
+  "incompleteOneCanvas": {
+    "startedAt": null,
+    "finishedAt": null,
+    "seconds": 180,
+    "renderedClients": 1,
+    "gates": null,
+    "failure": "Test bot navigation stalled for player-4: {\"floor\":2,\"roomId\":\"room-4-4\",\"characterKey\":\"gelleh\",\"position\":{\"x\":840.25,\"y\":354.625},\"target\":{\"x\":450,\"y\":0},\"waypoint\":{\"x\":450,\"y\":0},\"moveX\":-0.7400795004452643,\"moveY\":-0.6725193923008376,\"stopDistance\":0,\"stationaryMs\":62000,\"enemiesInRoom\":0,\"leaderId\":\"player-1\",\"leaderRoomId\":\"room-3-2\"}",
+    "disruptions": [
+      {
+        "kind": "shared-pause",
+        "frozenTicks": [
+          726,
+          726,
+          726,
+          726
+        ]
+      },
+      {
+        "kind": "socket-reconnect",
+        "playerId": "player-4",
+        "recoveryMs": 1331.3
+      },
+      {
+        "kind": "socket-reconnect",
+        "playerId": "player-2",
+        "recoveryMs": 1257.3
+      }
+    ],
+    "errors": [],
+    "clients": [
+      {
+        "index": 0,
+        "rendered": true,
+        "floors": [
+          1,
+          2
+        ],
+        "steadyMs": 131662.3,
+        "authorityTicksPerSecond": 20.021,
+        "frameMs": {
+          "samples": 7746,
+          "p50": 16.7,
+          "p95": 16.8,
+          "p99": 33.3,
+          "max": 116.8,
+          "mean": 16.97,
+          "overflowAbove1000Ms": 0
+        },
+        "drawMs": {
+          "samples": 7750,
+          "p50": 1.9,
+          "p95": 3.4,
+          "p99": 4.5,
+          "max": 20.6,
+          "mean": 2.11,
+          "overflowAbove1000Ms": 0
+        },
+        "snapshotGapMs": {
+          "samples": 1313,
+          "p50": 99.5,
+          "p95": 112.4,
+          "p99": 146,
+          "max": 227.9,
+          "mean": 99.96,
+          "overflowAbove1000Ms": 0
+        },
+        "activeCombatMs": 31600,
+        "errors": [],
+        "supportsAbilityRelease": null,
+        "roomsVisited": 12,
+        "enemyDefeats": 25,
+        "hero": "princess",
+        "network": {
+          "buildVersion": "1.0.0-campaign-parity-v42",
+          "contentHash": "shared-neo-campaign-parity-v30",
+          "counts": {
+            "actionSent": 117,
+            "accepted": 117,
+            "rejected": 0,
+            "interruptedActions": 0,
+            "inputSent": 3527,
+            "pingsSent": 138,
+            "messages": 1880
+          },
+          "rejections": {},
+          "pendingActions": 0,
+          "timings": {
+            "rtt": {
+              "count": 137,
+              "p50": 29.6,
+              "p95": 38.7,
+              "p99": 51.1,
+              "max": 64.3000000002794,
+              "mean": 29.569343065737616,
+              "over1000Ms": 0
+            },
+            "inputAck": {
+              "count": 3519,
+              "p50": 84.2,
+              "p95": 133.3,
+              "p99": 166.3,
+              "max": 245,
+              "mean": 83.4946575731687,
+              "over1000Ms": 0
+            },
+            "actionAccepted": {
+              "count": 117,
+              "p50": 65.7,
+              "p95": 98.1,
+              "p99": 130,
+              "max": 147.5,
+              "mean": 68.48717948723123,
+              "over1000Ms": 0
+            },
+            "actionRejected": {
+              "count": 0,
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": 0,
+              "mean": null,
+              "over1000Ms": 0
+            },
+            "clientMessage": {
+              "count": 1880,
+              "p50": 0.6,
+              "p95": 1.3,
+              "p99": 1.7,
+              "max": 3.3000000002793968,
+              "mean": 0.6160106382937112,
+              "over1000Ms": 0
+            },
+            "longTask": {
+              "count": 0,
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": 0,
+              "mean": null,
+              "over1000Ms": 0
+            }
+          },
+          "slowSamples": null,
+          "transitions": null
+        },
+        "resyncRequests": 0,
+        "payloadBytes": {
+          "receivedBytes": 1749482,
+          "sentBytes": 994162,
+          "receivedFrames": 1950,
+          "sentFrames": 5214
+        }
+      },
+      {
+        "index": 1,
+        "rendered": false,
+        "floors": [
+          1,
+          2
+        ],
+        "steadyMs": 131681.7,
+        "authorityTicksPerSecond": 20.003,
+        "frameMs": {
+          "samples": 7755,
+          "p50": 16.7,
+          "p95": 16.8,
+          "p99": 33.3,
+          "max": 116.7,
+          "mean": 16.97,
+          "overflowAbove1000Ms": 0
+        },
+        "drawMs": {
+          "samples": 7759,
+          "p50": 0.4,
+          "p95": 0.7,
+          "p99": 1,
+          "max": 3,
+          "mean": 0.28,
+          "overflowAbove1000Ms": 0
+        },
+        "snapshotGapMs": {
+          "samples": 1313,
+          "p50": 99.5,
+          "p95": 109.2,
+          "p99": 143,
+          "max": 221.4,
+          "mean": 99.95,
+          "overflowAbove1000Ms": 0
+        },
+        "activeCombatMs": 150,
+        "errors": [
+          {
+            "type": "BOT_ERROR",
+            "message": "Invalid protocol message: payload.action has an unsupported value"
+          },
+          {
+            "type": "BOT_ERROR",
+            "message": "Invalid protocol message: payload.action has an unsupported value"
+          },
+          {
+            "type": "BOT_ERROR",
+            "message": "Invalid protocol message: payload.action has an unsupported value"
+          },
+          {
+            "type": "BOT_ERROR",
+            "message": "Invalid protocol message: payload.action has an unsupported value"
+          },
+          {
+            "type": "BOT_ERROR",
+            "message": "Invalid protocol message: payload.action has an unsupported value"
+          },
+          {
+            "type": "BOT_ERROR",
+            "message": "Invalid protocol message: payload.action has an unsupported value"
+          },
+          {
+            "type": "BOT_ERROR",
+            "message": "Invalid protocol message: payload.action has an unsupported value"
+          },
+          {
+            "type": "BOT_ERROR",
+            "message": "Invalid protocol message: payload.action has an unsupported value"
+          },
+          {
+            "type": "BOT_ERROR",
+            "message": "Invalid protocol message: payload.action has an unsupported value"
+          },
+          {
+            "type": "BOT_ERROR",
+            "message": "Invalid protocol message: payload.action has an unsupported value"
+          },
+          {
+            "type": "BOT_ERROR",
+            "message": "Invalid protocol message: payload.action has an unsupported value"
+          },
+          {
+            "type": "BOT_ERROR",
+            "message": "Invalid protocol message: payload.action has an unsupported value"
+          },
+          {
+            "type": "BOT_ERROR",
+            "message": "Invalid protocol message: payload.action has an unsupported value"
+          },
+          {
+            "type": "BOT_ERROR",
+            "message": "Invalid protocol message: payload.action has an unsupported value"
+          },
+          {
+            "type": "BOT_ERROR",
+            "message": "Invalid protocol message: payload.action has an unsupported value"
+          },
+          {
+            "type": "BOT_ERROR",
+            "message": "Invalid protocol message: payload.action has an unsupported value"
+          },
+          {
+            "type": "BOT_ERROR",
+            "message": "Invalid protocol message: payload.action has an unsupported value"
+          },
+          {
+            "type": "BOT_ERROR",
+            "message": "Invalid protocol message: payload.action has an unsupported value"
+          },
+          {
+            "type": "BOT_ERROR",
+            "message": "Invalid protocol message: payload.action has an unsupported value"
+          },
+          {
+            "type": "BOT_ERROR",
+            "message": "Invalid protocol message: payload.action has an unsupported value"
+          }
+        ],
+        "supportsAbilityRelease": null,
+        "roomsVisited": 2,
+        "enemyDefeats": 24,
+        "hero": "gelleh",
+        "network": {
+          "buildVersion": "1.0.0-campaign-parity-v42",
+          "contentHash": "shared-neo-campaign-parity-v30",
+          "counts": {
+            "actionSent": 3,
+            "accepted": 2,
+            "rejected": 0,
+            "interruptedActions": 1,
+            "inputSent": 526,
+            "pingsSent": 138,
+            "messages": 1881
+          },
+          "rejections": {},
+          "pendingActions": 0,
+          "timings": {
+            "rtt": {
+              "count": 138,
+              "p50": 25,
+              "p95": 39.6,
+              "p99": 49.1,
+              "max": 53.3000000002794,
+              "mean": 26.231159420417406,
+              "over1000Ms": 0
+            },
+            "inputAck": {
+              "count": 526,
+              "p50": 85.1,
+              "p95": 131.6,
+              "p99": 174.5,
+              "max": 217.39999999990687,
+              "mean": 85.81920152094159,
+              "over1000Ms": 0
+            },
+            "actionAccepted": {
+              "count": 2,
+              "p50": 61.9,
+              "p95": 62,
+              "p99": 62,
+              "max": 62,
+              "mean": 61.949999999953434,
+              "over1000Ms": 0
+            },
+            "actionRejected": {
+              "count": 0,
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": 0,
+              "mean": null,
+              "over1000Ms": 0
+            },
+            "clientMessage": {
+              "count": 1881,
+              "p50": 0.6,
+              "p95": 1.1,
+              "p99": 1.5,
+              "max": 2.5,
+              "mean": 0.53997873471221,
+              "over1000Ms": 0
+            },
+            "longTask": {
+              "count": 0,
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": 0,
+              "mean": null,
+              "over1000Ms": 0
+            }
+          },
+          "slowSamples": null,
+          "transitions": null
+        },
+        "resyncRequests": 0,
+        "payloadBytes": {
+          "receivedBytes": 1200221,
+          "sentBytes": 296116,
+          "receivedFrames": 1932,
+          "sentFrames": 2022
+        }
+      },
+      {
+        "index": 2,
+        "rendered": false,
+        "floors": [
+          1,
+          2
+        ],
+        "steadyMs": 131682.1,
+        "authorityTicksPerSecond": 20.003,
+        "frameMs": {
+          "samples": 7754,
+          "p50": 16.7,
+          "p95": 16.8,
+          "p99": 33.3,
+          "max": 233.4,
+          "mean": 16.96,
+          "overflowAbove1000Ms": 0
+        },
+        "drawMs": {
+          "samples": 7758,
+          "p50": 0.6,
+          "p95": 1,
+          "p99": 1.3,
+          "max": 4.2,
+          "mean": 0.6,
+          "overflowAbove1000Ms": 0
+        },
+        "snapshotGapMs": {
+          "samples": 1312,
+          "p50": 99.5,
+          "p95": 111.9,
+          "p99": 147.8,
+          "max": 225.5,
+          "mean": 100.05,
+          "overflowAbove1000Ms": 0
+        },
+        "activeCombatMs": 17650,
+        "errors": [],
+        "supportsAbilityRelease": null,
+        "roomsVisited": 11,
+        "enemyDefeats": 25,
+        "hero": "thorn_knight",
+        "network": {
+          "buildVersion": "1.0.0-campaign-parity-v42",
+          "contentHash": "shared-neo-campaign-parity-v30",
+          "counts": {
+            "actionSent": 79,
+            "accepted": 61,
+            "rejected": 18,
+            "interruptedActions": 0,
+            "inputSent": 3431,
+            "pingsSent": 138,
+            "messages": 1898
+          },
+          "rejections": {
+            "COOLDOWN_OR_INVALID": 18
+          },
+          "pendingActions": 0,
+          "timings": {
+            "rtt": {
+              "count": 138,
+              "p50": 28.1,
+              "p95": 49.3,
+              "p99": 63.1,
+              "max": 140.10000000009313,
+              "mean": 30.70289855084274,
+              "over1000Ms": 0
+            },
+            "inputAck": {
+              "count": 3426,
+              "p50": 87.2,
+              "p95": 134.2,
+              "p99": 181.7,
+              "max": 261,
+              "mean": 87.17872154109831,
+              "over1000Ms": 0
+            },
+            "actionAccepted": {
+              "count": 61,
+              "p50": 73.6,
+              "p95": 98.1,
+              "p99": 102.7,
+              "max": 102.70000000018626,
+              "mean": 70.97540983607321,
+              "over1000Ms": 0
+            },
+            "actionRejected": {
+              "count": 18,
+              "p50": 50.8,
+              "p95": 83.9,
+              "p99": 83.9,
+              "max": 83.90000000037253,
+              "mean": 51.91111111113181,
+              "over1000Ms": 0
+            },
+            "clientMessage": {
+              "count": 1898,
+              "p50": 0.6,
+              "p95": 1.3,
+              "p99": 1.9,
+              "max": 2.6000000000931323,
+              "mean": 0.611433087467845,
+              "over1000Ms": 0
+            },
+            "longTask": {
+              "count": 0,
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": 0,
+              "mean": null,
+              "over1000Ms": 0
+            }
+          },
+          "slowSamples": null,
+          "transitions": null
+        },
+        "resyncRequests": 0,
+        "payloadBytes": {
+          "receivedBytes": 1700968,
+          "sentBytes": 937321,
+          "receivedFrames": 1959,
+          "sentFrames": 5040
+        }
+      },
+      {
+        "index": 3,
+        "rendered": false,
+        "floors": [
+          1,
+          2
+        ],
+        "steadyMs": 131682,
+        "authorityTicksPerSecond": 20.003,
+        "frameMs": {
+          "samples": 7755,
+          "p50": 16.7,
+          "p95": 16.8,
+          "p99": 33.3,
+          "max": 116.7,
+          "mean": 16.96,
+          "overflowAbove1000Ms": 0
+        },
+        "drawMs": {
+          "samples": 7759,
+          "p50": 0.6,
+          "p95": 1,
+          "p99": 1.4,
+          "max": 2.9,
+          "mean": 0.64,
+          "overflowAbove1000Ms": 0
+        },
+        "snapshotGapMs": {
+          "samples": 1312,
+          "p50": 99.5,
+          "p95": 110.2,
+          "p99": 146.4,
+          "max": 304.3,
+          "mean": 100.03,
+          "overflowAbove1000Ms": 0
+        },
+        "activeCombatMs": 17550,
+        "errors": [],
+        "supportsAbilityRelease": null,
+        "roomsVisited": 11,
+        "enemyDefeats": 25,
+        "hero": "metao",
+        "network": {
+          "buildVersion": "1.0.0-campaign-parity-v42",
+          "contentHash": "shared-neo-campaign-parity-v30",
+          "counts": {
+            "actionSent": 76,
+            "accepted": 42,
+            "rejected": 34,
+            "interruptedActions": 0,
+            "inputSent": 3437,
+            "pingsSent": 138,
+            "messages": 1914
+          },
+          "rejections": {
+            "COOLDOWN_OR_INVALID": 34
+          },
+          "pendingActions": 0,
+          "timings": {
+            "rtt": {
+              "count": 138,
+              "p50": 28.5,
+              "p95": 50.8,
+              "p99": 65.5,
+              "max": 72.10000000009313,
+              "mean": 30.769565217483763,
+              "over1000Ms": 0
+            },
+            "inputAck": {
+              "count": 3431,
+              "p50": 86.7,
+              "p95": 134.1,
+              "p99": 190.2,
+              "max": 332.6999999997206,
+              "mean": 86.74054211596786,
+              "over1000Ms": 0
+            },
+            "actionAccepted": {
+              "count": 42,
+              "p50": 56.5,
+              "p95": 83.5,
+              "p99": 158.8,
+              "max": 158.8000000002794,
+              "mean": 61.50238095238317,
+              "over1000Ms": 0
+            },
+            "actionRejected": {
+              "count": 34,
+              "p50": 66,
+              "p95": 92.2,
+              "p99": 141.4,
+              "max": 141.39999999990687,
+              "mean": 66.2617647059618,
+              "over1000Ms": 0
+            },
+            "clientMessage": {
+              "count": 1914,
+              "p50": 0.6,
+              "p95": 1.3,
+              "p99": 1.9,
+              "max": 3,
+              "mean": 0.6076280041875136,
+              "over1000Ms": 0
+            },
+            "longTask": {
+              "count": 0,
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": 0,
+              "mean": null,
+              "over1000Ms": 0
+            }
+          },
+          "slowSamples": null,
+          "transitions": null
+        },
+        "resyncRequests": 0,
+        "payloadBytes": {
+          "receivedBytes": 1702702,
+          "sentBytes": 947541,
+          "receivedFrames": 1983,
+          "sentFrames": 5077
+        }
+      }
+    ]
+  },
+  "completed180Seconds": {
+    "startedAt": "2026-12-13T22:00:50.462Z",
+    "finishedAt": "2026-12-13T22:03:57.846Z",
+    "seconds": 180,
+    "renderedClients": 1,
+    "gates": {
+      "fullDuration": true,
+      "fourClientSessionsIntact": true,
+      "realCombat": true,
+      "everyHeroActionsAccepted": true,
+      "authorityNear20Hz": true,
+      "roomProgress": true,
+      "pauseAndTwoReconnects": true,
+      "boundedEventHistory": true,
+      "noErrors": true
+    },
+    "failure": null,
+    "disruptions": [
+      {
+        "kind": "shared-pause",
+        "frozenTicks": [
+          724,
+          724,
+          724,
+          724
+        ]
+      },
+      {
+        "kind": "socket-reconnect",
+        "playerId": "player-4",
+        "recoveryMs": 1295.3
+      },
+      {
+        "kind": "socket-reconnect",
+        "playerId": "player-2",
+        "recoveryMs": 1176.5
+      }
+    ],
+    "errors": [],
+    "clients": [
+      {
+        "index": 0,
+        "rendered": true,
+        "floors": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "steadyMs": 176656.4,
+        "authorityTicksPerSecond": 19.994,
+        "frameMs": {
+          "samples": 10556,
+          "p50": 16.7,
+          "p95": 16.7,
+          "p99": 16.8,
+          "max": 116.6,
+          "mean": 16.72,
+          "overflowAbove1000Ms": 0
+        },
+        "drawMs": {
+          "samples": 10560,
+          "p50": 1.8,
+          "p95": 3.1,
+          "p99": 4,
+          "max": 16.9,
+          "mean": 1.9,
+          "overflowAbove1000Ms": 0
+        },
+        "snapshotGapMs": {
+          "samples": 1745,
+          "p50": 99.5,
+          "p95": 117.1,
+          "p99": 227.3,
+          "max": 309.8,
+          "mean": 100.99,
+          "overflowAbove1000Ms": 0
+        },
+        "activeCombatMs": 77750,
+        "errors": [],
+        "supportsAbilityRelease": false,
+        "roomsVisited": 22,
+        "enemyDefeats": 70,
+        "hero": "princess",
+        "network": {
+          "buildVersion": "1.0.0-campaign-parity-v42",
+          "contentHash": "shared-neo-campaign-parity-v30",
+          "counts": {
+            "actionSent": 289,
+            "accepted": 289,
+            "rejected": 0,
+            "interruptedActions": 0,
+            "inputSent": 5086,
+            "pingsSent": 186,
+            "messages": 3207
+          },
+          "rejections": {},
+          "pendingActions": 0,
+          "timings": {
+            "rtt": {
+              "count": 186,
+              "p50": 24.4,
+              "p95": 53.3,
+              "p99": 181.4,
+              "max": 186.70000000018626,
+              "mean": 30.065591397888017,
+              "over1000Ms": 0
+            },
+            "inputAck": {
+              "count": 5078,
+              "p50": 83.2,
+              "p95": 154.5,
+              "p99": 293.3,
+              "max": 439.29999999981374,
+              "mean": 88.06750689249245,
+              "over1000Ms": 0
+            },
+            "actionAccepted": {
+              "count": 289,
+              "p50": 54.7,
+              "p95": 103.9,
+              "p99": 200.1,
+              "max": 217.8000000002794,
+              "mean": 62.54775086503998,
+              "over1000Ms": 0
+            },
+            "actionRejected": {
+              "count": 0,
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": 0,
+              "mean": null,
+              "over1000Ms": 0
+            },
+            "clientMessage": {
+              "count": 3207,
+              "p50": 0.5,
+              "p95": 1.2,
+              "p99": 1.6,
+              "max": 3,
+              "mean": 0.46280012473157345,
+              "over1000Ms": 0
+            },
+            "longTask": {
+              "count": 0,
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": 0,
+              "mean": null,
+              "over1000Ms": 0
+            }
+          },
+          "slowSamples": null,
+          "transitions": null
+        },
+        "resyncRequests": 0,
+        "payloadBytes": {
+          "receivedBytes": 3611150,
+          "sentBytes": 1483299,
+          "receivedFrames": 3289,
+          "sentFrames": 7436
+        }
+      },
+      {
+        "index": 1,
+        "rendered": false,
+        "floors": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "steadyMs": 176670.6,
+        "authorityTicksPerSecond": 19.992,
+        "frameMs": {
+          "samples": 10562,
+          "p50": 16.7,
+          "p95": 16.7,
+          "p99": 16.8,
+          "max": 116.7,
+          "mean": 16.71,
+          "overflowAbove1000Ms": 0
+        },
+        "drawMs": {
+          "samples": 10566,
+          "p50": 0,
+          "p95": 0.7,
+          "p99": 1,
+          "max": 2.7,
+          "mean": 0.23,
+          "overflowAbove1000Ms": 0
+        },
+        "snapshotGapMs": {
+          "samples": 1737,
+          "p50": 99.3,
+          "p95": 122,
+          "p99": 224.1,
+          "max": 425.5,
+          "mean": 101.46,
+          "overflowAbove1000Ms": 0
+        },
+        "activeCombatMs": 52700,
+        "errors": [],
+        "supportsAbilityRelease": false,
+        "roomsVisited": 21,
+        "enemyDefeats": 70,
+        "hero": "gelleh",
+        "network": {
+          "buildVersion": "1.0.0-campaign-parity-v42",
+          "contentHash": "shared-neo-campaign-parity-v30",
+          "counts": {
+            "actionSent": 204,
+            "accepted": 88,
+            "rejected": 99,
+            "interruptedActions": 10,
+            "inputSent": 4595,
+            "pingsSent": 186,
+            "messages": 3298
+          },
+          "rejections": {
+            "COOLDOWN_OR_INVALID": 98,
+            "DOWNED": 1
+          },
+          "pendingActions": 7,
+          "timings": {
+            "rtt": {
+              "count": 186,
+              "p50": 27.8,
+              "p95": 72.4,
+              "p99": 181.2,
+              "max": 189.89999999990687,
+              "mean": 34.81612903216443,
+              "over1000Ms": 0
+            },
+            "inputAck": {
+              "count": 4586,
+              "p50": 87.7,
+              "p95": 173.2,
+              "p99": 315.7,
+              "max": 544.2000000001863,
+              "mean": 95.18425643270591,
+              "over1000Ms": 0
+            },
+            "actionAccepted": {
+              "count": 88,
+              "p50": 72.1,
+              "p95": 158,
+              "p99": 220.6,
+              "max": 220.60000000009313,
+              "mean": 77.7306818182485,
+              "over1000Ms": 0
+            },
+            "actionRejected": {
+              "count": 99,
+              "p50": 71.3,
+              "p95": 134.6,
+              "p99": 224.3,
+              "max": 224.3000000002794,
+              "mean": 75.8040404041119,
+              "over1000Ms": 0
+            },
+            "clientMessage": {
+              "count": 3298,
+              "p50": 0.4,
+              "p95": 1.1,
+              "p99": 1.5,
+              "max": 2.8999999999068677,
+              "mean": 0.4324439053974081,
+              "over1000Ms": 0
+            },
+            "longTask": {
+              "count": 0,
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": 0,
+              "mean": null,
+              "over1000Ms": 0
+            }
+          },
+          "slowSamples": null,
+          "transitions": null
+        },
+        "resyncRequests": 0,
+        "payloadBytes": {
+          "receivedBytes": 3521746,
+          "sentBytes": 1274540,
+          "receivedFrames": 3359,
+          "sentFrames": 6795
+        }
+      },
+      {
+        "index": 2,
+        "rendered": false,
+        "floors": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "steadyMs": 176671.4,
+        "authorityTicksPerSecond": 19.992,
+        "frameMs": {
+          "samples": 10563,
+          "p50": 16.7,
+          "p95": 16.7,
+          "p99": 16.8,
+          "max": 116.7,
+          "mean": 16.71,
+          "overflowAbove1000Ms": 0
+        },
+        "drawMs": {
+          "samples": 10567,
+          "p50": 0.5,
+          "p95": 0.8,
+          "p99": 1,
+          "max": 2,
+          "mean": 0.39,
+          "overflowAbove1000Ms": 0
+        },
+        "snapshotGapMs": {
+          "samples": 1745,
+          "p50": 99.3,
+          "p95": 114.7,
+          "p99": 221.3,
+          "max": 314,
+          "mean": 100.99,
+          "overflowAbove1000Ms": 0
+        },
+        "activeCombatMs": 46300,
+        "errors": [],
+        "supportsAbilityRelease": false,
+        "roomsVisited": 21,
+        "enemyDefeats": 70,
+        "hero": "thorn_knight",
+        "network": {
+          "buildVersion": "1.0.0-campaign-parity-v42",
+          "contentHash": "shared-neo-campaign-parity-v30",
+          "counts": {
+            "actionSent": 186,
+            "accepted": 149,
+            "rejected": 37,
+            "interruptedActions": 0,
+            "inputSent": 4676,
+            "pingsSent": 186,
+            "messages": 3244
+          },
+          "rejections": {
+            "COOLDOWN_OR_INVALID": 37
+          },
+          "pendingActions": 0,
+          "timings": {
+            "rtt": {
+              "count": 186,
+              "p50": 25.3,
+              "p95": 53.8,
+              "p99": 184.4,
+              "max": 184.79999999981374,
+              "mean": 30.893548387032684,
+              "over1000Ms": 0
+            },
+            "inputAck": {
+              "count": 4666,
+              "p50": 84.1,
+              "p95": 155.3,
+              "p99": 281.7,
+              "max": 458.6999999997206,
+              "mean": 89.52329618509141,
+              "over1000Ms": 0
+            },
+            "actionAccepted": {
+              "count": 149,
+              "p50": 71.3,
+              "p95": 165,
+              "p99": 231.5,
+              "max": 322.89999999990687,
+              "mean": 80.36644295310826,
+              "over1000Ms": 0
+            },
+            "actionRejected": {
+              "count": 37,
+              "p50": 57.3,
+              "p95": 101,
+              "p99": 240.2,
+              "max": 240.20000000018626,
+              "mean": 64.74594594601139,
+              "over1000Ms": 0
+            },
+            "clientMessage": {
+              "count": 3244,
+              "p50": 0.4,
+              "p95": 1.1,
+              "p99": 1.5,
+              "max": 3.1000000000931323,
+              "mean": 0.4330456226846805,
+              "over1000Ms": 0
+            },
+            "longTask": {
+              "count": 0,
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": 0,
+              "mean": null,
+              "over1000Ms": 0
+            }
+          },
+          "slowSamples": null,
+          "transitions": null
+        },
+        "resyncRequests": 0,
+        "payloadBytes": {
+          "receivedBytes": 3333654,
+          "sentBytes": 1298470,
+          "receivedFrames": 3310,
+          "sentFrames": 6874
+        }
+      },
+      {
+        "index": 3,
+        "rendered": false,
+        "floors": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "steadyMs": 176671.1,
+        "authorityTicksPerSecond": 19.992,
+        "frameMs": {
+          "samples": 10562,
+          "p50": 16.7,
+          "p95": 16.7,
+          "p99": 16.8,
+          "max": 116.7,
+          "mean": 16.72,
+          "overflowAbove1000Ms": 0
+        },
+        "drawMs": {
+          "samples": 10566,
+          "p50": 0.6,
+          "p95": 0.9,
+          "p99": 1.1,
+          "max": 3.6,
+          "mean": 0.6,
+          "overflowAbove1000Ms": 0
+        },
+        "snapshotGapMs": {
+          "samples": 1751,
+          "p50": 99.3,
+          "p95": 114,
+          "p99": 223.1,
+          "max": 274.2,
+          "mean": 100.65,
+          "overflowAbove1000Ms": 0
+        },
+        "activeCombatMs": 50800,
+        "errors": [],
+        "supportsAbilityRelease": false,
+        "roomsVisited": 21,
+        "enemyDefeats": 70,
+        "hero": "metao",
+        "network": {
+          "buildVersion": "1.0.0-campaign-parity-v42",
+          "contentHash": "shared-neo-campaign-parity-v30",
+          "counts": {
+            "actionSent": 197,
+            "accepted": 107,
+            "rejected": 90,
+            "interruptedActions": 0,
+            "inputSent": 4855,
+            "pingsSent": 186,
+            "messages": 3303
+          },
+          "rejections": {
+            "COOLDOWN_OR_INVALID": 90
+          },
+          "pendingActions": 0,
+          "timings": {
+            "rtt": {
+              "count": 186,
+              "p50": 24.8,
+              "p95": 52.8,
+              "p99": 181.5,
+              "max": 184.89999999990687,
+              "mean": 30.257526881800043,
+              "over1000Ms": 0
+            },
+            "inputAck": {
+              "count": 4846,
+              "p50": 83.1,
+              "p95": 149.7,
+              "p99": 278.7,
+              "max": 459.59999999962747,
+              "mean": 88.59758563764484,
+              "over1000Ms": 0
+            },
+            "actionAccepted": {
+              "count": 107,
+              "p50": 64.5,
+              "p95": 173.1,
+              "p99": 214,
+              "max": 253.5,
+              "mean": 70.31962616829132,
+              "over1000Ms": 0
+            },
+            "actionRejected": {
+              "count": 90,
+              "p50": 64.1,
+              "p95": 169.4,
+              "p99": 244.4,
+              "max": 244.39999999990687,
+              "mean": 73.59555555566524,
+              "over1000Ms": 0
+            },
+            "clientMessage": {
+              "count": 3303,
+              "p50": 0.4,
+              "p95": 1.2,
+              "p99": 1.5,
+              "max": 2.7999999998137355,
+              "mean": 0.43524069028215434,
+              "over1000Ms": 0
+            },
+            "longTask": {
+              "count": 0,
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": 0,
+              "mean": null,
+              "over1000Ms": 0
+            }
+          },
+          "slowSamples": null,
+          "transitions": null
+        },
+        "resyncRequests": 0,
+        "payloadBytes": {
+          "receivedBytes": 3478878,
+          "sentBytes": 1377126,
+          "receivedFrames": 3384,
+          "sentFrames": 7105
+        }
+      }
+    ]
+  },
+  "completed90SecondTailFollowup": {
+    "startedAt": "2026-12-13T22:05:28.840Z",
+    "finishedAt": "2026-12-13T22:07:05.307Z",
+    "seconds": 90,
+    "renderedClients": 1,
+    "gates": {
+      "fullDuration": true,
+      "fourClientSessionsIntact": true,
+      "realCombat": true,
+      "everyHeroActionsAccepted": true,
+      "authorityNear20Hz": true,
+      "roomProgress": true,
+      "pauseAndTwoReconnects": true,
+      "boundedEventHistory": true,
+      "noErrors": true
+    },
+    "failure": null,
+    "disruptions": [
+      {
+        "kind": "shared-pause",
+        "frozenTicks": [
+          362,
+          362,
+          362,
+          362
+        ]
+      },
+      {
+        "kind": "socket-reconnect",
+        "playerId": "player-4",
+        "recoveryMs": 1348.2
+      },
+      {
+        "kind": "socket-reconnect",
+        "playerId": "player-3",
+        "recoveryMs": 1307.2
+      }
+    ],
+    "errors": [],
+    "clients": [
+      {
+        "index": 0,
+        "rendered": true,
+        "floors": [
+          1,
+          2
+        ],
+        "steadyMs": 86361.1,
+        "authorityTicksPerSecond": 19.963,
+        "frameMs": {
+          "samples": 5135,
+          "p50": 16.7,
+          "p95": 16.7,
+          "p99": 16.8,
+          "max": 116.6,
+          "mean": 16.8,
+          "overflowAbove1000Ms": 0
+        },
+        "drawMs": {
+          "samples": 5139,
+          "p50": 1.8,
+          "p95": 3.1,
+          "p99": 4,
+          "max": 15.9,
+          "mean": 1.94,
+          "overflowAbove1000Ms": 0
+        },
+        "snapshotGapMs": {
+          "samples": 854,
+          "p50": 99.6,
+          "p95": 114.1,
+          "p99": 194.3,
+          "max": 221.4,
+          "mean": 100.58,
+          "overflowAbove1000Ms": 0
+        },
+        "activeCombatMs": 41850,
+        "errors": [],
+        "supportsAbilityRelease": false,
+        "roomsVisited": 13,
+        "enemyDefeats": 31,
+        "hero": "princess",
+        "network": {
+          "buildVersion": "1.0.0-campaign-parity-v42",
+          "contentHash": "shared-neo-campaign-parity-v30",
+          "counts": {
+            "actionSent": 159,
+            "accepted": 157,
+            "rejected": 0,
+            "interruptedActions": 2,
+            "inputSent": 2489,
+            "pingsSent": 91,
+            "messages": 1533
+          },
+          "rejections": {},
+          "pendingActions": 0,
+          "timings": {
+            "rtt": {
+              "count": 89,
+              "p50": 40.2,
+              "p95": 53.5,
+              "p99": 81.9,
+              "max": 81.89999999990687,
+              "mean": 41.87415730343671,
+              "over1000Ms": 0
+            },
+            "inputAck": {
+              "count": 2482,
+              "p50": 97.2,
+              "p95": 148.7,
+              "p99": 203.2,
+              "max": 401.10000000009313,
+              "mean": 99.97264302988675,
+              "over1000Ms": 0
+            },
+            "actionAccepted": {
+              "count": 157,
+              "p50": 76.1,
+              "p95": 117.3,
+              "p99": 201.1,
+              "max": 213.5,
+              "mean": 80.50254777073268,
+              "over1000Ms": 0
+            },
+            "actionRejected": {
+              "count": 0,
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": 0,
+              "mean": null,
+              "over1000Ms": 0
+            },
+            "clientMessage": {
+              "count": 1533,
+              "p50": 0.5,
+              "p95": 1.3,
+              "p99": 1.7,
+              "max": 2.7999999998137355,
+              "mean": 0.5470971950391806,
+              "over1000Ms": 0
+            },
+            "longTask": {
+              "count": 0,
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": 0,
+              "mean": null,
+              "over1000Ms": 0
+            }
+          },
+          "slowSamples": [
+            {
+              "kind": "inputAck",
+              "durationMs": 401.1,
+              "atEpochMs": 1797199543774.9,
+              "tick": 172,
+              "floorNumber": 1
+            },
+            {
+              "kind": "inputAck",
+              "durationMs": 380.1,
+              "atEpochMs": 1797199543774.9,
+              "tick": 172,
+              "floorNumber": 1
+            },
+            {
+              "kind": "inputAck",
+              "durationMs": 351.7,
+              "atEpochMs": 1797199543774.9,
+              "tick": 172,
+              "floorNumber": 1
+            },
+            {
+              "kind": "inputAck",
+              "durationMs": 301.7,
+              "atEpochMs": 1797199543774.9,
+              "tick": 172,
+              "floorNumber": 1
+            },
+            {
+              "kind": "inputAck",
+              "durationMs": 267.9,
+              "atEpochMs": 1797199543491.2,
+              "tick": 164,
+              "floorNumber": 1
+            },
+            {
+              "kind": "inputAck",
+              "durationMs": 263.3,
+              "atEpochMs": 1797199563476.5,
+              "tick": 544,
+              "floorNumber": 1
+            },
+            {
+              "kind": "inputAck",
+              "durationMs": 260.5,
+              "atEpochMs": 1797199603603.2,
+              "tick": 1350,
+              "floorNumber": 2
+            },
+            {
+              "kind": "inputAck",
+              "durationMs": 253.1,
+              "atEpochMs": 1797199563476.5,
+              "tick": 544,
+              "floorNumber": 1
+            },
+            {
+              "kind": "inputAck",
+              "durationMs": 251.6,
+              "atEpochMs": 1797199543774.9,
+              "tick": 172,
+              "floorNumber": 1
+            },
+            {
+              "kind": "actionAccepted",
+              "durationMs": 213.5,
+              "atEpochMs": 1797199543488.2,
+              "tick": 162,
+              "floorNumber": 1
+            },
+            {
+              "kind": "actionAccepted",
+              "durationMs": 201.1,
+              "atEpochMs": 1797199563474.4,
+              "tick": 542,
+              "floorNumber": 1
+            },
+            {
+              "kind": "actionAccepted",
+              "durationMs": 196.5,
+              "atEpochMs": 1797199543771.5,
+              "tick": 168,
+              "floorNumber": 1
+            },
+            {
+              "kind": "actionAccepted",
+              "durationMs": 159.9,
+              "atEpochMs": 1797199594883.2,
+              "tick": 1174,
+              "floorNumber": 1
+            }
+          ],
+          "transitions": [
+            {
+              "eventType": "ROOM_CLEARED",
+              "atEpochMs": 1797199535452.5999,
+              "tick": 6,
+              "floorNumber": 1
+            },
+            {
+              "eventType": "ROOM_CLEARED",
+              "atEpochMs": 1797199545218.4,
+              "tick": 200,
+              "floorNumber": 1
+            },
+            {
+              "eventType": "ROOM_CLEARED",
+              "atEpochMs": 1797199564976.0999,
+              "tick": 574,
+              "floorNumber": 1
+            },
+            {
+              "eventType": "ROOM_CLEARED",
+              "atEpochMs": 1797199582751.2998,
+              "tick": 930,
+              "floorNumber": 1
+            },
+            {
+              "eventType": "ROOM_CLEARED",
+              "atEpochMs": 1797199588649.7998,
+              "tick": 1048,
+              "floorNumber": 1
+            },
+            {
+              "eventType": "FLOOR_ADVANCED",
+              "atEpochMs": 1797199601884.7998,
+              "tick": 1314,
+              "floorNumber": 1
+            },
+            {
+              "eventType": "ROOM_CLEARED",
+              "atEpochMs": 1797199602208.5,
+              "tick": 1320,
+              "floorNumber": 2
+            },
+            {
+              "eventType": "ROOM_CLEARED",
+              "atEpochMs": 1797199621898.2,
+              "tick": 1714,
+              "floorNumber": 2
+            }
+          ]
+        },
+        "resyncRequests": 0,
+        "payloadBytes": {
+          "receivedBytes": 1843922,
+          "sentBytes": 743295,
+          "receivedFrames": 1600,
+          "sentFrames": 3720
+        }
+      },
+      {
+        "index": 1,
+        "rendered": false,
+        "floors": [
+          1,
+          2
+        ],
+        "steadyMs": 86355.9,
+        "authorityTicksPerSecond": 19.987,
+        "frameMs": {
+          "samples": 5136,
+          "p50": 16.7,
+          "p95": 16.8,
+          "p99": 16.8,
+          "max": 183.4,
+          "mean": 16.78,
+          "overflowAbove1000Ms": 0
+        },
+        "drawMs": {
+          "samples": 5140,
+          "p50": 0,
+          "p95": 0.8,
+          "p99": 1.1,
+          "max": 2.6,
+          "mean": 0.25,
+          "overflowAbove1000Ms": 0
+        },
+        "snapshotGapMs": {
+          "samples": 851,
+          "p50": 99.5,
+          "p95": 114.3,
+          "p99": 195.8,
+          "max": 224.3,
+          "mean": 101.06,
+          "overflowAbove1000Ms": 0
+        },
+        "activeCombatMs": 13400,
+        "errors": [],
+        "supportsAbilityRelease": false,
+        "roomsVisited": 12,
+        "enemyDefeats": 31,
+        "hero": "gelleh",
+        "network": {
+          "buildVersion": "1.0.0-campaign-parity-v42",
+          "contentHash": "shared-neo-campaign-parity-v30",
+          "counts": {
+            "actionSent": 57,
+            "accepted": 25,
+            "rejected": 25,
+            "interruptedActions": 5,
+            "inputSent": 2247,
+            "pingsSent": 90,
+            "messages": 1552
+          },
+          "rejections": {
+            "COOLDOWN_OR_INVALID": 25
+          },
+          "pendingActions": 2,
+          "timings": {
+            "rtt": {
+              "count": 88,
+              "p50": 43.5,
+              "p95": 62.7,
+              "p99": 73.7,
+              "max": 73.70000000018626,
+              "mean": 45.77386363631178,
+              "over1000Ms": 0
+            },
+            "inputAck": {
+              "count": 2239,
+              "p50": 99.7,
+              "p95": 153.4,
+              "p99": 230.4,
+              "max": 401.39999999990687,
+              "mean": 104.52206342124063,
+              "over1000Ms": 0
+            },
+            "actionAccepted": {
+              "count": 25,
+              "p50": 86.9,
+              "p95": 113,
+              "p99": 349,
+              "max": 349,
+              "mean": 99.42000000001863,
+              "over1000Ms": 0
+            },
+            "actionRejected": {
+              "count": 25,
+              "p50": 81.9,
+              "p95": 99.2,
+              "p99": 101.9,
+              "max": 101.89999999990687,
+              "mean": 80.45600000003353,
+              "over1000Ms": 0
+            },
+            "clientMessage": {
+              "count": 1552,
+              "p50": 0.5,
+              "p95": 1.3,
+              "p99": 1.7,
+              "max": 2.8999999999068677,
+              "mean": 0.5092139175250531,
+              "over1000Ms": 0
+            },
+            "longTask": {
+              "count": 0,
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": 0,
+              "mean": null,
+              "over1000Ms": 0
+            }
+          },
+          "slowSamples": [
+            {
+              "kind": "inputAck",
+              "durationMs": 401.4,
+              "atEpochMs": 1797199543769.9,
+              "tick": 172,
+              "floorNumber": 1
+            },
+            {
+              "kind": "inputAck",
+              "durationMs": 391.7,
+              "atEpochMs": 1797199543769.9,
+              "tick": 172,
+              "floorNumber": 1
+            },
+            {
+              "kind": "inputAck",
+              "durationMs": 379.7,
+              "atEpochMs": 1797199563748,
+              "tick": 552,
+              "floorNumber": 1
+            },
+            {
+              "kind": "inputAck",
+              "durationMs": 351.5,
+              "atEpochMs": 1797199543769.9,
+              "tick": 172,
+              "floorNumber": 1
+            },
+            {
+              "kind": "actionAccepted",
+              "durationMs": 349,
+              "atEpochMs": 1797199543767.5,
+              "tick": 168,
+              "floorNumber": 1
+            },
+            {
+              "kind": "inputAck",
+              "durationMs": 348.5,
+              "atEpochMs": 1797199563748,
+              "tick": 552,
+              "floorNumber": 1
+            },
+            {
+              "kind": "inputAck",
+              "durationMs": 328.8,
+              "atEpochMs": 1797199563748,
+              "tick": 552,
+              "floorNumber": 1
+            },
+            {
+              "kind": "inputAck",
+              "durationMs": 301.5,
+              "atEpochMs": 1797199543769.9,
+              "tick": 172,
+              "floorNumber": 1
+            },
+            {
+              "kind": "inputAck",
+              "durationMs": 278.7,
+              "atEpochMs": 1797199563748,
+              "tick": 552,
+              "floorNumber": 1
+            },
+            {
+              "kind": "inputAck",
+              "durationMs": 270.5,
+              "atEpochMs": 1797199543769.9,
+              "tick": 172,
+              "floorNumber": 1
+            },
+            {
+              "kind": "inputAck",
+              "durationMs": 256.7,
+              "atEpochMs": 1797199563475,
+              "tick": 544,
+              "floorNumber": 1
+            },
+            {
+              "kind": "inputAck",
+              "durationMs": 250.9,
+              "atEpochMs": 1797199543769.9,
+              "tick": 172,
+              "floorNumber": 1
+            }
+          ],
+          "transitions": [
+            {
+              "eventType": "ROOM_CLEARED",
+              "atEpochMs": 1797199535446,
+              "tick": 6,
+              "floorNumber": 1
+            },
+            {
+              "eventType": "ROOM_CLEARED",
+              "atEpochMs": 1797199545215.4,
+              "tick": 200,
+              "floorNumber": 1
+            },
+            {
+              "eventType": "ROOM_CLEARED",
+              "atEpochMs": 1797199564977,
+              "tick": 574,
+              "floorNumber": 1
+            },
+            {
+              "eventType": "ROOM_CLEARED",
+              "atEpochMs": 1797199582751.5,
+              "tick": 930,
+              "floorNumber": 1
+            },
+            {
+              "eventType": "ROOM_CLEARED",
+              "atEpochMs": 1797199588650.7998,
+              "tick": 1048,
+              "floorNumber": 1
+            },
+            {
+              "eventType": "FLOOR_ADVANCED",
+              "atEpochMs": 1797199601887.2998,
+              "tick": 1314,
+              "floorNumber": 1
+            },
+            {
+              "eventType": "ROOM_CLEARED",
+              "atEpochMs": 1797199602209.4,
+              "tick": 1320,
+              "floorNumber": 2
+            },
+            {
+              "eventType": "ROOM_CLEARED",
+              "atEpochMs": 1797199621893.9,
+              "tick": 1714,
+              "floorNumber": 2
+            }
+          ]
+        },
+        "resyncRequests": 0,
+        "payloadBytes": {
+          "receivedBytes": 1709816,
+          "sentBytes": 622526,
+          "receivedFrames": 1611,
+          "sentFrames": 3323
+        }
+      },
+      {
+        "index": 2,
+        "rendered": false,
+        "floors": [
+          1,
+          2
+        ],
+        "steadyMs": 86355,
+        "authorityTicksPerSecond": 19.964,
+        "frameMs": {
+          "samples": 5136,
+          "p50": 16.7,
+          "p95": 16.7,
+          "p99": 16.8,
+          "max": 133.4,
+          "mean": 16.79,
+          "overflowAbove1000Ms": 0
+        },
+        "drawMs": {
+          "samples": 5140,
+          "p50": 0.5,
+          "p95": 0.9,
+          "p99": 1.2,
+          "max": 2.4,
+          "mean": 0.44,
+          "overflowAbove1000Ms": 0
+        },
+        "snapshotGapMs": {
+          "samples": 846,
+          "p50": 99.4,
+          "p95": 113,
+          "p99": 199.4,
+          "max": 225.3,
+          "mean": 101.53,
+          "overflowAbove1000Ms": 0
+        },
+        "activeCombatMs": 20000,
+        "errors": [],
+        "supportsAbilityRelease": false,
+        "roomsVisited": 13,
+        "enemyDefeats": 30,
+        "hero": "thorn_knight",
+        "network": {
+          "buildVersion": "1.0.0-campaign-parity-v42",
+          "contentHash": "shared-neo-campaign-parity-v30",
+          "counts": {
+            "actionSent": 84,
+            "accepted": 65,
+            "rejected": 18,
+            "interruptedActions": 1,
+            "inputSent": 2343,
+            "pingsSent": 90,
+            "messages": 1542
+          },
+          "rejections": {
+            "COOLDOWN_OR_INVALID": 18
+          },
+          "pendingActions": 0,
+          "timings": {
+            "rtt": {
+              "count": 88,
+              "p50": 38.1,
+              "p95": 51.5,
+              "p99": 73.1,
+              "max": 73.10000000009313,
+              "mean": 39.903409090887926,
+              "over1000Ms": 0
+            },
+            "inputAck": {
+              "count": 2336,
+              "p50": 97.4,
+              "p95": 151.5,
+              "p99": 233.7,
+              "max": 477.6999999997206,
+              "mean": 100.98724315061664,
+              "over1000Ms": 0
+            },
+            "actionAccepted": {
+              "count": 65,
+              "p50": 76.4,
+              "p95": 103.3,
+              "p99": 220,
+              "max": 220,
+              "mean": 80.2015384615399,
+              "over1000Ms": 0
+            },
+            "actionRejected": {
+              "count": 18,
+              "p50": 70.9,
+              "p95": 96.5,
+              "p99": 96.5,
+              "max": 96.5,
+              "mean": 72.54999999991722,
+              "over1000Ms": 0
+            },
+            "clientMessage": {
+              "count": 1542,
+              "p50": 0.5,
+              "p95": 1.4,
+              "p99": 1.8,
+              "max": 2.6000000000931323,
+              "mean": 0.5388456549886228,
+              "over1000Ms": 0
+            },
+            "longTask": {
+              "count": 0,
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": 0,
+              "mean": null,
+              "over1000Ms": 0
+            }
+          },
+          "slowSamples": [
+            {
+              "kind": "inputAck",
+              "durationMs": 477.7,
+              "atEpochMs": 1797199620949.5,
+              "tick": 1696,
+              "floorNumber": 2
+            },
+            {
+              "kind": "inputAck",
+              "durationMs": 427.7,
+              "atEpochMs": 1797199620949.5,
+              "tick": 1696,
+              "floorNumber": 2
+            },
+            {
+              "kind": "inputAck",
+              "durationMs": 397.5,
+              "atEpochMs": 1797199543769.4001,
+              "tick": 172,
+              "floorNumber": 1
+            },
+            {
+              "kind": "inputAck",
+              "durationMs": 384.3,
+              "atEpochMs": 1797199563749.5,
+              "tick": 552,
+              "floorNumber": 1
+            },
+            {
+              "kind": "inputAck",
+              "durationMs": 377.6,
+              "atEpochMs": 1797199620949.5,
+              "tick": 1696,
+              "floorNumber": 2
+            },
+            {
+              "kind": "inputAck",
+              "durationMs": 377.5,
+              "atEpochMs": 1797199563749.5,
+              "tick": 552,
+              "floorNumber": 1
+            },
+            {
+              "kind": "inputAck",
+              "durationMs": 358.3,
+              "atEpochMs": 1797199543769.4001,
+              "tick": 172,
+              "floorNumber": 1
+            },
+            {
+              "kind": "inputAck",
+              "durationMs": 347.5,
+              "atEpochMs": 1797199543769.4001,
+              "tick": 172,
+              "floorNumber": 1
+            },
+            {
+              "kind": "inputAck",
+              "durationMs": 327.7,
+              "atEpochMs": 1797199620949.5,
+              "tick": 1696,
+              "floorNumber": 2
+            },
+            {
+              "kind": "inputAck",
+              "durationMs": 327.5,
+              "atEpochMs": 1797199563749.5,
+              "tick": 552,
+              "floorNumber": 1
+            },
+            {
+              "kind": "inputAck",
+              "durationMs": 297.5,
+              "atEpochMs": 1797199543769.4001,
+              "tick": 172,
+              "floorNumber": 1
+            },
+            {
+              "kind": "inputAck",
+              "durationMs": 281.4,
+              "atEpochMs": 1797199563749.5,
+              "tick": 552,
+              "floorNumber": 1
+            },
+            {
+              "kind": "inputAck",
+              "durationMs": 277.6,
+              "atEpochMs": 1797199620949.6,
+              "tick": 1696,
+              "floorNumber": 2
+            },
+            {
+              "kind": "inputAck",
+              "durationMs": 277.5,
+              "atEpochMs": 1797199563749.5,
+              "tick": 552,
+              "floorNumber": 1
+            },
+            {
+              "kind": "inputAck",
+              "durationMs": 269.6,
+              "atEpochMs": 1797199543491.5,
+              "tick": 164,
+              "floorNumber": 1
+            },
+            {
+              "kind": "inputAck",
+              "durationMs": 257.1,
+              "atEpochMs": 1797199543769.4001,
+              "tick": 172,
+              "floorNumber": 1
+            },
+            {
+              "kind": "inputAck",
+              "durationMs": 252.6,
+              "atEpochMs": 1797199563474.5,
+              "tick": 544,
+              "floorNumber": 1
+            },
+            {
+              "kind": "actionAccepted",
+              "durationMs": 220,
+              "atEpochMs": 1797199620792.1,
+              "tick": 1692,
+              "floorNumber": 2
+            },
+            {
+              "kind": "actionAccepted",
+              "durationMs": 192.4,
+              "atEpochMs": 1797199543766.9001,
+              "tick": 168,
+              "floorNumber": 1
+            }
+          ],
+          "transitions": [
+            {
+              "eventType": "ROOM_CLEARED",
+              "atEpochMs": 1797199535446.2002,
+              "tick": 6,
+              "floorNumber": 1
+            },
+            {
+              "eventType": "ROOM_CLEARED",
+              "atEpochMs": 1797199545220.2002,
+              "tick": 200,
+              "floorNumber": 1
+            },
+            {
+              "eventType": "ROOM_CLEARED",
+              "atEpochMs": 1797199564975.5,
+              "tick": 574,
+              "floorNumber": 1
+            },
+            {
+              "eventType": "ROOM_CLEARED",
+              "atEpochMs": 1797199582747.8,
+              "tick": 930,
+              "floorNumber": 1
+            },
+            {
+              "eventType": "ROOM_CLEARED",
+              "atEpochMs": 1797199588649.6,
+              "tick": 1048,
+              "floorNumber": 1
+            },
+            {
+              "eventType": "FLOOR_ADVANCED",
+              "atEpochMs": 1797199601885.1,
+              "tick": 1314,
+              "floorNumber": 1
+            },
+            {
+              "eventType": "ROOM_CLEARED",
+              "atEpochMs": 1797199602205.9001,
+              "tick": 1320,
+              "floorNumber": 2
+            },
+            {
+              "eventType": "ROOM_CLEARED",
+              "atEpochMs": 1797199621890.7002,
+              "tick": 1714,
+              "floorNumber": 2
+            }
+          ]
+        },
+        "resyncRequests": 0,
+        "payloadBytes": {
+          "receivedBytes": 1786575,
+          "sentBytes": 653757,
+          "receivedFrames": 1595,
+          "sentFrames": 3441
+        }
+      },
+      {
+        "index": 3,
+        "rendered": false,
+        "floors": [
+          1,
+          2
+        ],
+        "steadyMs": 86356.5,
+        "authorityTicksPerSecond": 19.987,
+        "frameMs": {
+          "samples": 5134,
+          "p50": 16.7,
+          "p95": 16.7,
+          "p99": 16.8,
+          "max": 199.9,
+          "mean": 16.77,
+          "overflowAbove1000Ms": 0
+        },
+        "drawMs": {
+          "samples": 5138,
+          "p50": 0.6,
+          "p95": 0.9,
+          "p99": 1.2,
+          "max": 2.5,
+          "mean": 0.6,
+          "overflowAbove1000Ms": 0
+        },
+        "snapshotGapMs": {
+          "samples": 855,
+          "p50": 99.3,
+          "p95": 111.2,
+          "p99": 194.9,
+          "max": 224.7,
+          "mean": 100.59,
+          "overflowAbove1000Ms": 0
+        },
+        "activeCombatMs": 20650,
+        "errors": [],
+        "supportsAbilityRelease": false,
+        "roomsVisited": 13,
+        "enemyDefeats": 31,
+        "hero": "metao",
+        "network": {
+          "buildVersion": "1.0.0-campaign-parity-v42",
+          "contentHash": "shared-neo-campaign-parity-v30",
+          "counts": {
+            "actionSent": 89,
+            "accepted": 53,
+            "rejected": 36,
+            "interruptedActions": 0,
+            "inputSent": 2382,
+            "pingsSent": 90,
+            "messages": 1567
+          },
+          "rejections": {
+            "COOLDOWN_OR_INVALID": 36
+          },
+          "pendingActions": 0,
+          "timings": {
+            "rtt": {
+              "count": 88,
+              "p50": 37.8,
+              "p95": 46,
+              "p99": 53.8,
+              "max": 53.799999999813735,
+              "mean": 38.37159090916182,
+              "over1000Ms": 0
+            },
+            "inputAck": {
+              "count": 2375,
+              "p50": 94.8,
+              "p95": 145.7,
+              "p99": 202.8,
+              "max": 401.6999999997206,
+              "mean": 97.69793684204099,
+              "over1000Ms": 0
+            },
+            "actionAccepted": {
+              "count": 53,
+              "p50": 81,
+              "p95": 112,
+              "p99": 112.1,
+              "max": 112.09999999962747,
+              "mean": 82.59811320759461,
+              "over1000Ms": 0
+            },
+            "actionRejected": {
+              "count": 36,
+              "p50": 77.7,
+              "p95": 103.7,
+              "p99": 178.7,
+              "max": 178.70000000018626,
+              "mean": 78.55000000007243,
+              "over1000Ms": 0
+            },
+            "clientMessage": {
+              "count": 1567,
+              "p50": 0.5,
+              "p95": 1.3,
+              "p99": 1.8,
+              "max": 3.099999999627471,
+              "mean": 0.5266751754962398,
+              "over1000Ms": 0
+            },
+            "longTask": {
+              "count": 0,
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": 0,
+              "mean": null,
+              "over1000Ms": 0
+            }
+          },
+          "slowSamples": [
+            {
+              "kind": "inputAck",
+              "durationMs": 401.7,
+              "atEpochMs": 1797199543770.8,
+              "tick": 172,
+              "floorNumber": 1
+            },
+            {
+              "kind": "inputAck",
+              "durationMs": 359.5,
+              "atEpochMs": 1797199543770.9,
+              "tick": 172,
+              "floorNumber": 1
+            },
+            {
+              "kind": "inputAck",
+              "durationMs": 351.7,
+              "atEpochMs": 1797199543770.9,
+              "tick": 172,
+              "floorNumber": 1
+            },
+            {
+              "kind": "inputAck",
+              "durationMs": 301.8,
+              "atEpochMs": 1797199543770.9,
+              "tick": 172,
+              "floorNumber": 1
+            },
+            {
+              "kind": "inputAck",
+              "durationMs": 258,
+              "atEpochMs": 1797199543770.9,
+              "tick": 172,
+              "floorNumber": 1
+            },
+            {
+              "kind": "inputAck",
+              "durationMs": 253,
+              "atEpochMs": 1797199563475.8,
+              "tick": 544,
+              "floorNumber": 1
+            },
+            {
+              "kind": "inputAck",
+              "durationMs": 251.7,
+              "atEpochMs": 1797199543770.9,
+              "tick": 172,
+              "floorNumber": 1
+            }
+          ],
+          "transitions": [
+            {
+              "eventType": "ROOM_CLEARED",
+              "atEpochMs": 1797199535447.4,
+              "tick": 6,
+              "floorNumber": 1
+            },
+            {
+              "eventType": "ROOM_CLEARED",
+              "atEpochMs": 1797199545214.9,
+              "tick": 200,
+              "floorNumber": 1
+            },
+            {
+              "eventType": "ROOM_CLEARED",
+              "atEpochMs": 1797199564976.5,
+              "tick": 574,
+              "floorNumber": 1
+            },
+            {
+              "eventType": "ROOM_CLEARED",
+              "atEpochMs": 1797199582750,
+              "tick": 930,
+              "floorNumber": 1
+            },
+            {
+              "eventType": "ROOM_CLEARED",
+              "atEpochMs": 1797199588648.7,
+              "tick": 1048,
+              "floorNumber": 1
+            },
+            {
+              "eventType": "FLOOR_ADVANCED",
+              "atEpochMs": 1797199601886.7,
+              "tick": 1314,
+              "floorNumber": 1
+            },
+            {
+              "eventType": "ROOM_CLEARED",
+              "atEpochMs": 1797199602207.3,
+              "tick": 1320,
+              "floorNumber": 2
+            },
+            {
+              "eventType": "ROOM_CLEARED",
+              "atEpochMs": 1797199621893.0999,
+              "tick": 1714,
+              "floorNumber": 2
+            }
+          ]
+        },
+        "resyncRequests": 0,
+        "payloadBytes": {
+          "receivedBytes": 1810496,
+          "sentBytes": 684274,
+          "receivedFrames": 1635,
+          "sentFrames": 3540
+        }
+      }
+    ]
+  }
+}

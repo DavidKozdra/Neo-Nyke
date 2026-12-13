@@ -214,6 +214,43 @@ describe('network multiplayer game view', () => {
   });
 
 
+  test('reconnecting to the same match does not replay consumed status feedback', () => {
+    const neo = { pushStatusToast: jest.fn() };
+    const view = new NetworkGameView({ session: { playerId: 'p1' }, neo });
+    const gameState = { matchId: 'first-run', tick: 40,
+      players: { p1: { id: 'p1', roomId: 'r1', x: 100, y: 200 } } };
+    const event = { eventId: 'downed-1', eventType: 'PLAYER_DOWNED', data: { playerId: 'p1' } };
+    view._onSnapshot({ stateEpoch: 1, playerId: 'p1', gameState, gameplayEvents: [event] });
+    view._onSnapshot({ stateEpoch: 2, playerId: 'p1', gameState, gameplayEvents: [event] });
+    expect(neo.pushStatusToast).toHaveBeenCalledTimes(1);
+    view._onSnapshot({ stateEpoch: 2, playerId: 'p1', gameState, gameplayEvents: [event,
+      { eventId: 'revived-2', eventType: 'PLAYER_REVIVED', data: { playerId: 'p1' } }] });
+    expect(neo.pushStatusToast).toHaveBeenCalledTimes(2);
+  });
+
+  test('a rematch drops previous-run effects and cooldown reservations without losing new events', () => {
+    const stack = { replaceChildren: jest.fn() };
+    const neo = { particles: [], pushStatusToast: jest.fn() };
+    const view = new NetworkGameView({ session: { playerId: 'p1' }, neo,
+      document: { getElementById: id => id === 'statusToastStack' ? stack : null } });
+    const gameState = { matchId: 'first-run', tick: 40,
+      players: { p1: { id: 'p1', roomId: 'r1', x: 100, y: 200 } } };
+    view._onSnapshot({ stateEpoch: 1, playerId: 'p1', gameState });
+    neo.particles.push({ text: 'OLD HIT', life: 3 });
+    view.combatEffects.push({ eventId: 'old-hit', eventType: 'PLAYER_HIT', startedAt: performance.now() });
+    view.predictedProjectiles.push({ expiresAt: performance.now() + 10000 });
+    view.actionAvailabilityByKey.set('melee', { readyTick: 100 });
+    stack.replaceChildren.mockClear();
+    view._onSnapshot({ stateEpoch: 2, playerId: 'p1', gameState: { ...gameState, matchId: 'rematch', tick: 0 },
+      gameplayEvents: [{ eventId: 'new-event', eventType: 'PLAYER_REVIVED', data: { playerId: 'p1' } }] });
+    expect(neo.particles).toEqual([]);
+    expect(view.combatEffects).toEqual([]);
+    expect(view.predictedProjectiles).toEqual([]);
+    expect(view.actionAvailabilityByKey.size).toBe(0);
+    expect(stack.replaceChildren).toHaveBeenCalledTimes(1);
+    expect(neo.pushStatusToast).toHaveBeenCalledTimes(1);
+  });
+
   test('advances prediction in authority-sized steps and preserves a 200 ms active-frame gap', () => {
     const view = new NetworkGameView({ session: { playerId: 'p1', status: 'running' }, neo: {} });
     const floorState = { width: 900, height: 700, wallThickness: 28 };

@@ -4,7 +4,7 @@ const KOZ_PWA_CONFIG = {
   "critical": [
     {
       "url": "/",
-      "revision": "2bb3955463cee301900a8b1598a174729ec50bc5db7dd1c1aca59ba65c32a9d1"
+      "revision": "302b6b950d749edf529ab8401108bb4e621e15db01dca38d0706963c2bf2e401"
     },
     {
       "url": "/assets/fonts/PressStart2P-Latin.woff2",
@@ -436,7 +436,7 @@ const KOZ_PWA_CONFIG = {
     },
     {
       "url": "/index.html",
-      "revision": "2bb3955463cee301900a8b1598a174729ec50bc5db7dd1c1aca59ba65c32a9d1"
+      "revision": "302b6b950d749edf529ab8401108bb4e621e15db01dca38d0706963c2bf2e401"
     },
     {
       "url": "/js/achievementManager.js",
@@ -616,7 +616,7 @@ const KOZ_PWA_CONFIG = {
     },
     {
       "url": "/js/multiplayer/LocalMultiplayerSession.js",
-      "revision": "b42fe549d05b66fa9e95c896327bec9334077079842156552cfd2417404f61dc"
+      "revision": "25cf9cd3ed09f9721e6c0bb6e6489c0e65a0308ec56f3017fcfb9c40250293d0"
     },
     {
       "url": "/js/multiplayer/MultiplayerInviteLink.js",
@@ -644,7 +644,7 @@ const KOZ_PWA_CONFIG = {
     },
     {
       "url": "/js/rendering/NetworkGameView.js",
-      "revision": "f01f0099f086c5067c4277462f213ba44b6dd9c900003d2964b0042a90dc9f49"
+      "revision": "4139023bd2c0fa385de146a3efe5e7c4dd051efa11d4b80375eae51bbe05b457"
     },
     {
       "url": "/js/simulation/CampaignMovementRules.js",
@@ -989,8 +989,8 @@ const KOZ_PWA_CONFIG = {
       "revision": "0e4ef38c3e634fdee9df0a6a3dc67719e5f0bcbaf2848371837797e228f15703"
     },
     {
-      "url": "/assets/credits-images/smudge.jpg",
-      "revision": "105e7d14c9c3ff3d4dbdf0aa2b603ad3077010dc7557c07622b51914a47b05ec"
+      "url": "/assets/credits-images/smudge.webp",
+      "revision": "bd957e24e0de2bf0409c2883b4bd8d01ace8e36ff5df91143aed234c9e0fd707"
     },
     {
       "url": "/assets/sounds/Coin.wav",
@@ -1210,13 +1210,13 @@ const KOZ_PWA_CONFIG = {
   "warmOptionalOnInstall": false,
   "manifestSummary": {
     "entries": 299,
-    "bytes": 56966832,
+    "bytes": 54352041,
     "criticalEntries": 239,
-    "criticalBytes": 14000847,
+    "criticalBytes": 14002338,
     "optionalEntries": 60,
-    "optionalBytes": 42965985
+    "optionalBytes": 40349703
   },
-  "version": "a873eaf546d1d767"
+  "version": "dd55c15bbf63d8b2"
 };
 
 importScripts("/js/vendor/koz-pwa-service-worker-runtime.js");

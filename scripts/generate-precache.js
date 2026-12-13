@@ -81,8 +81,9 @@ function collectAssets() {
       // Lossless source masters stay in the repository, while the browser and
       // offline package use their much smaller delivery formats.
       if (extension === ".wav" && fs.existsSync(fileAbs.replace(/\.wav$/i, ".mp3"))) return false;
-      if (fileAbs.endsWith(`${path.sep}Explorer2000.png`)
-        && fs.existsSync(fileAbs.replace(/\.png$/i, ".webp"))) return false;
+      if (path.dirname(fileAbs) === path.join(ROOT, "assets", "credits-images")
+        && /\.(?:png|jpe?g)$/i.test(fileAbs)
+        && fs.existsSync(fileAbs.replace(/\.(?:png|jpe?g)$/i, ".webp"))) return false;
       return SHIPPABLE_ASSET_EXT.has(extension) && !EXCLUDED_ASSET_EXT.has(extension);
     },
   });

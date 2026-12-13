@@ -383,7 +383,7 @@
   const CAMPAIGN_PRESENTATION_KEYS = Object.freeze([
     'player', 'projectiles', 'rooms', 'currentRoom', 'floor', 'floorsEntered',
     'enemies', 'chests', 'pickups', 'hazards', 'decorations', 'structures',
-    'destructibles', 'deadBodies', 'cooldowns', 'environmentBackgroundCache',
+    'destructibles', 'deadBodies', 'particles', 'cooldowns', 'environmentBackgroundCache',
     'laserActive', 'laserTime', 'laserTick', 'laserMode', 'laserAngle',
     'laserSweepSpeed', 'loveBeamCasting', 'activeBeamPaths', 'justiceBlades',
     'titanHammer', 'ghostBalls', 'skySwords', 'gameElapsedTime', 'lavaAnimTime',
@@ -601,6 +601,7 @@
       this.lastFloorNumber = 0;
       this.floorTransitionStartedAt = 0;
       this.seenGameplayEvents = new Set();
+      this.presentationMatchId = null;
       this.pendingFloorBonusEvents = new Map();
       this.combatEffects = [];
       this.pendingCombatPredictions = [];
@@ -1019,6 +1020,7 @@
       this.predictedCombatSequence = 0;
       this.actionAvailabilityByKey.clear();
       this.seenGameplayEvents.clear();
+      this.presentationMatchId = null;
       this.pendingFloorBonusEvents.clear();
       this.previousSample = null;
       this.currentSample = null;
@@ -1211,6 +1213,26 @@
       return state.players?.[this.spectatorPlayerId] ? this.spectatorPlayerId : localPlayerId;
     }
 
+    _resetMatchPresentation(matchId) {
+      this.presentationMatchId = matchId;
+      this.seenGameplayEvents.clear();
+      this.pendingFloorBonusEvents.clear();
+      this.combatEffects = [];
+      this.pendingCombatPredictions = [];
+      this.pendingMovementPrediction = null;
+      this.predictedProjectiles = [];
+      this.pendingHeldCharge = null;
+      this.pendingBeamPresentation = null;
+      this.localBeamReleaseRequested = false;
+      this.actionAvailabilityByKey.clear();
+      this.presentationRooms.clear();
+      this.presentationPlayerActors.clear();
+      this.enemyLostSightStartedAtTick.clear();
+      this._clearPresentationEntityCaches();
+      this.neo.particles = [];
+      this.document?.getElementById('statusToastStack')?.replaceChildren?.();
+    }
+
     _resetWorldEpoch(epoch) {
       this.pendingMovementPrediction = null;
       this.stateEpoch = epoch;
@@ -1231,7 +1253,8 @@
       this.idleReconciliationAnchor = null;
       this.lastFloorNumber = 0;
       this.lastTransitionSequence = 0;
-      this.seenGameplayEvents.clear();
+      // INITIAL_STATE also arrives on reconnect. Keep consumed event IDs for
+      // this match so the retained history cannot replay FX or run services.
       this.pendingFloorBonusEvents.clear();
     }
 
@@ -1350,6 +1373,9 @@
       }
       this._renderChat(snapshot.chatMessages || []);
       const state = snapshot.gameState;
+      if (state?.matchId && state.matchId !== this.presentationMatchId) {
+        this._resetMatchPresentation(state.matchId);
+      }
       const incomingEpoch = Number(snapshot.stateEpoch);
       if (Number.isInteger(incomingEpoch) && incomingEpoch >= 0 && incomingEpoch !== this.stateEpoch) {
         this._resetWorldEpoch(incomingEpoch);

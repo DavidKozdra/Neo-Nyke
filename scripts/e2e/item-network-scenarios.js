@@ -873,6 +873,46 @@ async function runNetworkScenarios({ host, guest, server, check }) {
     return { spectator: true, revivalSeconds: 2, restoredHealthFraction: 0.4, controlsRestored: true };
   });
 
+  await check('Multiplayer reconnect keeps the same match without replaying consumed combat feedback', async () => {
+    await reset();
+    await attack();
+    const previous = await host.evaluate(() => {
+      const session = Neo.gameSession;
+      const view = Neo.multiplayerGameView;
+      globalThis.__reconnectFeedback = {
+        socket: session.transport.socket, original: view._spawnGameplayEventEffect,
+        seen: new Set(view.seenGameplayEvents), replayed: [],
+      };
+      view._spawnGameplayEventEffect = function(event) {
+        const probe = globalThis.__reconnectFeedback;
+        if (probe.seen.has(event.eventId)) probe.replayed.push(event.eventId);
+        return probe.original.call(this, event);
+      };
+      session.transport.socket.close(4000, 'item-regression-reconnect');
+      return { epoch: session.client.stateEpoch, matchId: session.readState().matchId, playerId: session.playerId };
+    });
+    try {
+      await host.waitForFunction(previous => {
+        const session = Neo.gameSession;
+        return session.transport.socket !== globalThis.__reconnectFeedback.socket
+          && session.client.stateEpoch > previous.epoch && session.status === 'running';
+      }, previous);
+      const recovered = await host.evaluate(() => ({ matchId: Neo.gameSession.readState().matchId,
+        playerId: Neo.gameSession.playerId, replayed: globalThis.__reconnectFeedback.replayed,
+        checkedEvents: globalThis.__reconnectFeedback.seen.size }));
+      assert.equal(recovered.matchId, previous.matchId);
+      assert.equal(recovered.playerId, previous.playerId);
+      assert.ok(recovered.checkedEvents > 0);
+      assert.deepEqual(recovered.replayed, []);
+      return recovered;
+    } finally {
+      await host.evaluate(() => {
+        Neo.multiplayerGameView._spawnGameplayEventEffect = globalThis.__reconnectFeedback.original;
+        delete globalThis.__reconnectFeedback;
+      });
+    }
+  });
+
   await check('Multiplayer party wipe shows results and both Play Again buttons start a clean rematch', async () => {
     await reset({}, () => {
       Object.values(state.players).forEach((p, index) => {
@@ -888,6 +928,12 @@ async function runNetworkScenarios({ host, guest, server, check }) {
       await page.locator('#multiplayerEndScreen').waitFor({ state: 'visible' });
       assert.equal(await page.locator('#multiplayerEndTitle').textContent(), 'PARTY DEFEATED');
       assert.equal(await page.locator('#multiplayerRematch').isEnabled(), true);
+      await page.evaluate(() => {
+        globalThis.__previousRunFeedback = {
+          eventIds: new Set(Neo.gameSession.snapshot().gameplayEvents.map(event => event.eventId)),
+          particles: new Set(Neo.particles),
+        };
+      });
     }
     await host.locator('#multiplayerRematch').click();
     await host.waitForFunction(() => document.querySelector('#multiplayerRematch').textContent === 'WAITING FOR PARTY…');
@@ -898,6 +944,17 @@ async function runNetworkScenarios({ host, guest, server, check }) {
       await page.locator('#multiplayerEndScreen').waitFor({ state: 'hidden' });
       await page.locator('#multiplayerSpectator').waitFor({ state: 'hidden' });
       await page.locator('#actionBar').waitFor({ state: 'visible' });
+      const stale = await page.evaluate(() => {
+        const previous = globalThis.__previousRunFeedback;
+        const result = {
+          events: Neo.gameSession.snapshot().gameplayEvents.filter(event => previous.eventIds.has(event.eventId)).length,
+          particles: Neo.particles.filter(particle => previous.particles.has(particle)).length,
+          statusToasts: document.querySelectorAll('#statusToastStack .status-toast').length,
+        };
+        delete globalThis.__previousRunFeedback;
+        return result;
+      });
+      assert.deepEqual(stale, { events: 0, particles: 0, statusToasts: 0 });
     }
     const rematch = authority.simulation.state;
     assert.notEqual(rematch, state);
