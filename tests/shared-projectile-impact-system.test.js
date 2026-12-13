@@ -94,7 +94,7 @@ describe('shared campaign projectile impact policy', () => {
         knockback: 300, returning: true, homingTarget: 'enemy', recoil: 90,
       }));
     expect(planCampaignBoomerangReturn({ x: 0, y: 0, vx: 680, vy: 0 }, { x: 0, y: 100 }))
-      .toEqual(expect.objectContaining({ returnPhase: 'back', homingTarget: 'player', returnLifeSeconds: 4, vx: 0, vy: 700 }));
+      .toEqual(expect.objectContaining({ returnPhase: 'back', homingTarget: 'player', returnLifeSeconds: 4, vx: 0, vy: 680 }));
     expect(resolveCampaignBoomerangCatch({
       player: { x: 100, y: 100, hp: 50, maxHp: 120 }, healingMultiplier: 1.2,
       pickups: [{ id: 'near', x: 40, y: 80, vx: 3, vy: 2 }, { id: 'far', x: 500, y: 100 }],

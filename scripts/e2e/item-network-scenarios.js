@@ -5,6 +5,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { RandomService } = require('../../js/simulation/RandomService');
 const { getScrollItemPool } = require('../../js/simulation/SharedAcquisitionSystem');
 const { critCharmRequirement } = require('../../js/simulation/SharedEventItemSystem');
+const { planCampaignAntonyFreezeBall } = require('../../js/simulation/SharedMoveEffectSystem');
 
 async function until(predicate, description) {
   const deadline = Date.now() + 10000;
@@ -120,6 +121,37 @@ async function runNetworkScenarios({ host, guest, server, check }) {
   async function assertMirrors(predicate, expected) {
     for (const page of [host, guest]) await page.waitForFunction(predicate, { hostId, ...expected });
   }
+  async function combatDiagnostic() {
+    return { tick: state.tick,
+      player: { x: player().x, y: player().y, level: player().level, action: player().action,
+        dashUntilTick: player().dashUntilTick, beamChannel: player().beamChannel },
+      enemy: { x: enemy().x, y: enemy().y, health: enemy().health, dead: enemy().dead },
+      view: await host.evaluate(() => ({ player: { x: Neo.player.x, y: Neo.player.y },
+        camera: Neo.multiplayerGameView.camera,
+        events: Neo.gameSession.snapshot().gameplayEvents.filter(e => e.eventType === 'PLAYER_ATTACKED'
+          || e.eventType === 'PLAYER_ABILITY_USED').slice(-3) })) };
+  }
+
+  await check('Multiplayer keeps rendering while the floor atlas is unavailable and refreshes it on recovery', async () => {
+    await reset();
+    for (const page of [host, guest]) {
+      const frame = await page.evaluate(() => {
+        globalThis.__recoverAtlas = Neo.ENV_TILE_ATLAS;
+        Neo.ENV_TILE_ATLAS = null;
+        return Neo.frameId;
+      });
+      try {
+        await page.waitForFunction(frame => Neo.frameId >= frame + 3
+          && Neo.environmentBackgroundCache.canvas && Neo.environmentBackgroundCache.atlas === null, frame);
+      } finally {
+        await page.evaluate(() => { Neo.ENV_TILE_ATLAS = globalThis.__recoverAtlas; });
+      }
+      await page.waitForFunction(() => Neo.environmentBackgroundCache.atlas === globalThis.__recoverAtlas
+        && Neo.multiplayerGameView.active);
+      await page.evaluate(() => { delete globalThis.__recoverAtlas; });
+    }
+    return { clients: 2, frameLoopContinuesDuringFallback: true, roomArtRestored: true };
+  });
 
   await check('Multiplayer unarmed Extra Battery spends two real mouse attacks and mirrors both recharge timers', async () => {
     await reset({}, p => {
@@ -183,6 +215,7 @@ async function runNetworkScenarios({ host, guest, server, check }) {
       Object.assign(enemy(), { health: 1, hp: 1, x: player().x + 35, y: player().y });
     }));
     await attack();
+    if (player().level !== 7) console.log('Level-up diagnostic:', JSON.stringify(await combatDiagnostic()));
     assert.equal(player().level, 7, 'a real combat kill must award the milestone');
     await assertMirrors(({ hostId }) => Neo.gameSession.snapshot().gameState.players[hostId].level === 7, {});
     await host.waitForFunction(() => Neo.cooldowns.dash.maxCharges === 3 && Neo.cooldowns.dash.charges === 1);
@@ -218,6 +251,7 @@ async function runNetworkScenarios({ host, guest, server, check }) {
       assert.equal(channel.moveKey, 'love_beam');
       const duration = await host.evaluate(() => Neo.getLaserCastDuration('love_beam'));
       assert.equal(channel.untilTick - channel.startTick, Math.ceil(duration * 20));
+      if (!(enemy().health < 10000)) console.log('Beam diagnostic:', JSON.stringify(await combatDiagnostic()));
       assert.ok(enemy().health < 10000);
       assert.equal(player().moveChargeState.love_beam.charges, 1);
       await assertMirrors(({ hostId }) => Neo.gameSession.snapshot().gameState.players[hostId].beamChannel?.moveKey === 'love_beam', {});
@@ -314,6 +348,158 @@ async function runNetworkScenarios({ host, guest, server, check }) {
       return snapshot.gameState.enemies[id].health === health && event && Neo.multiplayerGameView.seenGameplayEvents.has(event.eventId);
     }, { id: templateEnemy.id, health: enemy().health });
     return { playerDamage: damage, enemyHealing: healed };
+  });
+
+  await check('Multiplayer real melee procs all status reactions and Procy spread with feedback on both browsers', async () => {
+    const targetId = 'status-spread-target';
+    await reset({ snake_knife: 10, procy_pickle: 10 }, (p, e) => {
+      p.hp = p.maxHp - 30;
+      e.statuses = Object.fromEntries(['bleed', 'fire', 'dark_drain'].map(key => [key,
+        { stacks: 2, duration: 5, tick: 1, ownerId: p.id }]));
+      state.enemies[targetId] = { ...structuredClone(e), id: targetId, x: 480, statuses: {} };
+    });
+    for (const page of [host, guest]) await page.evaluate(() => {
+      const original = Neo.spawnParticle;
+      globalThis.__reactionLabels = [];
+      globalThis.__restoreReactionLabels = () => { Neo.spawnParticle = original; };
+      Neo.spawnParticle = function (particle) {
+        if (particle.text) globalThis.__reactionLabels.push(particle.text);
+        return original.call(this, particle);
+      };
+    });
+    const random = authority.simulation.random, originalNext = random.next;
+    random.next = function (stream) { return stream === 'encounter' ? 0 : originalNext.call(this, stream); };
+    try {
+      const hp = player().hp;
+      await attack();
+      assert.ok(player().hp > hp, 'Dark Siphon heals its owner');
+      assert.ok(state.enemies[targetId].statuses.poison.stacks > 0, 'Procy reaches the target beyond the primary swing');
+      for (const page of [host, guest]) await page.waitForFunction(({ targetId, health }) => {
+        const snapshot = Neo.gameSession.snapshot();
+        return snapshot.gameState.enemies[targetId].health === health
+          && ['TOXIC', 'VENOM', 'POP', 'SPREAD'].every(label => globalThis.__reactionLabels.includes(label))
+          && snapshot.gameplayEvents.some(event => event.eventType === 'STATUS_REACTION' && event.data.kind === 'dark_siphon'
+            && Neo.multiplayerGameView.seenGameplayEvents.has(event.eventId));
+      }, { targetId, health: state.enemies[targetId].health });
+      return { reactions: ['TOXIC', 'VENOM', 'POP', 'dark_siphon'], spreadBeyondPrimary: true, bothBrowsersShowFeedback: true };
+    } finally {
+      random.next = originalNext;
+      for (const page of [host, guest]) await page.evaluate(() => globalThis.__restoreReactionLabels?.());
+    }
+  });
+
+  await check('Multiplayer Procy tool poison follows a real equipment hotkey and replicates its feedback', async () => {
+    await reset({ procy_pickle: 8, iron_helm: 1 }, p => { p.equipmentSlots = ['iron_helm']; });
+    const random = authority.simulation.random, originalNext = random.next;
+    random.next = function (stream) { return stream === 'encounter' ? 0 : originalNext.call(this, stream); };
+    try {
+      await commandFromUI(() => host.keyboard.press('1'), 'ACTIVATE_EQUIPMENT');
+      await step();
+      assert.ok(enemy().statuses.poison.stacks > 0);
+      assert.ok(player().equipmentCooldownUntilTick.iron_helm > state.tick);
+      for (const page of [host, guest]) await page.waitForFunction(id => {
+        const snapshot = Neo.gameSession.snapshot();
+        const event = snapshot.gameplayEvents.find(event => event.eventType === 'STATUS_REACTION' && event.data.kind === 'tool_poison');
+        return snapshot.gameState.enemies[id].statuses.poison.stacks > 0 && event
+          && Neo.multiplayerGameView.seenGameplayEvents.has(event.eventId);
+      }, templateEnemy.id);
+      return { keyboardActivation: true, poisonStacks: enemy().statuses.poison.stacks };
+    } finally { random.next = originalNext; }
+  });
+
+  await check('Multiplayer real Power Disks cast preserves relic damage, echo origins and fourth-frame shards on both clients', async () => {
+    await reset({ dragon_orb: 2, heart_of_the_ocean: 1 }, (p, e) => {
+      p.characterKey = 'metao'; p.equippedMoves.laser = 'power_disks';
+      p.moveChargeState = {}; p.moveCooldownUntilTick = {}; p.heartOceanProjectileCount = 0;
+      e.x = 750; e.y = 650;
+      const room = state.floorState.layout.rooms.find(candidate => candidate.id === p.roomId);
+      room.structures = []; room.destructibles = [];
+    });
+    await commandFromUI(() => host.mouse.click(800, 350, { button: 'right' }), 'ABILITY');
+    await step();
+    const disks = Object.values(state.projectiles).filter(p => p.kind === 'disk');
+    assert.equal(disks.length, 12, 'eight disks plus four Heart echoes');
+    assert.ok(disks.every(p => p.damage === 34), 'Dragon Orb scales the disk payload');
+    const originOffsets = disks.map(p => Math.hypot(p.x - p.vx * 0.05 - player().x, p.y - p.vy * 0.05 - player().y));
+    assert.equal(originOffsets.filter(distance => distance < 0.001).length, 8);
+    assert.equal(originOffsets.filter(distance => Math.abs(distance - 5) < 0.001).length, 4);
+    await step(2);
+    assert.equal(Object.values(state.projectiles).filter(p => p.kind === 'disk_shard').length, 0);
+    await step();
+    const shards = Object.values(state.projectiles).filter(p => p.kind === 'disk_shard');
+    assert.equal(shards.length, 36, 'each disk emits two shards, with Heart echoes applied to those shots');
+    assert.ok(shards.every(p => p.damage === 14 && p.hitOptions.fireChance === 0.25));
+    const ids = [...disks, ...shards].map(p => p.id);
+    for (const page of [host, guest]) await page.waitForFunction(({ ids, tick }) => {
+      const snapshot = Neo.gameSession.snapshot();
+      const projected = new Set(Neo.projectiles.map(p => p.id));
+      return snapshot.gameState.tick === tick && ids.every(id => snapshot.gameState.projectiles[id] && projected.has(id));
+    }, { ids, tick: state.tick });
+    return { realMouseCast: true, disks: 12, diskDamage: 34, echoesOffsetByFivePixels: 4,
+      shardsOnFourthFrame: 36, shardDamage: 14, bothBrowsersProjectAllShots: true };
+  });
+
+  await check('Multiplayer status-splash projectile fixture bursts on a blocker and mirrors damage, slow and impact FX', async () => {
+    await reset({}, (p, e) => {
+      e.x = 450; e.statuses = {};
+      const room = state.floorState.layout.rooms.find(candidate => candidate.id === p.roomId);
+      room.structures = [{ kind: 'block', x: 400, y: 350, w: 24, h: 100 }];
+      room.destructibles = [{ id: 'cold-burst-prop', kind: 'pot', x: 350, y: 410, r: 6, hp: 100, maxHp: 100 }];
+      // The legacy status-splash move is no longer an equipable native move.
+      // Establish its authored projectile payload explicitly; collision, damage,
+      // statuses, binary transport and presentation all execute production code.
+      const ball = planCampaignAntonyFreezeBall({ baseDamage: 40 });
+      const id = state.allocateEntityId('projectile');
+      state.projectiles[id] = { id, ownerId: p.id, roomId: p.roomId, kind: ball.kind,
+        attackKind: 'antony_freeze_ball', x: 332, y: 350, vx: ball.speed, vy: 0,
+        radius: ball.radius, damage: ball.damage, knockback: ball.knockback,
+        spawnTick: state.tick, lifeTicks: 68, expiresTick: state.tick + 68,
+        splash: ball.splashRadius, splashDamage: ball.splashDamage,
+        splashStatusKey: 'slow', splashStatusStacks: ball.slowStacks, splashStatusDuration: ball.splashSlowDurationSeconds,
+        homing: ball.homing, homingTarget: ball.homingTarget, homingRadius: ball.homingRadius,
+        homingSpeed: ball.homingSpeed, homingAccel: ball.homingAccel, homingTurnRate: ball.homingTurnRate };
+    });
+    for (const page of [host, guest]) await page.evaluate(() => {
+      const ring = Neo.ringBurst, shockwave = Neo.spawnAoeShockwave;
+      globalThis.__coldBurstFx = { rings: [], shockwaves: [] };
+      globalThis.__restoreColdBurstFx = () => { Neo.ringBurst = ring; Neo.spawnAoeShockwave = shockwave; };
+      Neo.ringBurst = function (...args) {
+        globalThis.__coldBurstFx.rings.push(args.slice(0, 3));
+        return ring.apply(this, args);
+      };
+      Neo.spawnAoeShockwave = function (...args) {
+        globalThis.__coldBurstFx.shockwaves.push(args.slice(0, 3));
+        return shockwave.apply(this, args);
+      };
+    });
+    try {
+      await step(3);
+      assert.ok(enemy().health < 10000, 'the target behind the blocker receives splash damage');
+      const slowStacks = enemy().statuses.slow.stacks;
+      assert.ok(slowStacks > 0 && slowStacks <= 1, 'the enemy receives the resistance-scaled slow');
+      const snapshot = await host.evaluate(() => Neo.gameSession.snapshot());
+      const burst = snapshot.gameplayEvents.find(event => event.eventType === 'PLAYER_PROJECTILE_SPLASH');
+      assert.ok(burst, 'the authority emits the terminal burst over WebSocket');
+      assert.equal(burst.data.x, 350, 'expanded blocker contact, not the advanced projectile center');
+      assert.equal(burst.data.y, 350);
+      assert.equal(burst.data.radius, 120);
+      assert.equal(burst.data.statusStacks, 1);
+      const room = state.floorState.layout.rooms.find(candidate => candidate.id === player().roomId);
+      assert.equal(room.destructibles[0].hp, 100 - burst.data.damage);
+      for (const page of [host, guest]) await page.waitForFunction(({ id, health, eventId, slowStacks }) => {
+        const snapshot = Neo.gameSession.snapshot();
+        const target = snapshot.gameState.enemies[id];
+        const atImpact = args => args[0] === 350 && args[1] === 350 && args[2] === 120;
+        return target.health === health && target.statuses.slow.stacks === slowStacks
+          && Neo.multiplayerGameView.seenGameplayEvents.has(eventId)
+          && globalThis.__coldBurstFx.rings.filter(atImpact).length === 1
+          && globalThis.__coldBurstFx.shockwaves.filter(atImpact).length === 1;
+      }, { id: templateEnemy.id, health: enemy().health, eventId: burst.eventId, slowStacks });
+      return { explicitProjectileFixture: true, blockerContact: [350, 350], splashDamage: burst.data.damage,
+        propDamage: 100 - room.destructibles[0].hp, slowStacks, bothBrowsersShowOneBurst: true };
+    } finally {
+      for (const page of [host, guest]) await page.evaluate(() => globalThis.__restoreColdBurstFx?.());
+    }
   });
 
   await check('Multiplayer Grave Zone kill bursts, heals and replicates six purple rocks to both browsers', async () => {

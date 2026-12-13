@@ -2531,6 +2531,12 @@
         this.neo.spawnAoeShockwave?.(data.x, data.y, data.radius, data.color || '#9fe8ff', 'explosion');
         return;
       }
+      if (event.eventType === 'PLAYER_PROJECTILE_SPLASH') {
+        const color = data.color || '#9fe8ff';
+        if (Number(data.damage) > 0) this.neo.spawnAoeShockwave?.(data.x, data.y, data.radius, color, 'explosion');
+        this.neo.ringBurst?.(data.x, data.y, data.radius, color, 0.4);
+        return;
+      }
       const entity = state?.enemies?.[data.enemyId] || state?.players?.[data.playerId];
       if (!entity) return;
       if (event.eventType === 'BOSS_INTRO') {
@@ -2547,7 +2553,7 @@
       } else if (event.eventType === 'PLAYER_HEALED') {
         const color = data.source === 'grave_zone' ? '#c9b3ff' : data.source === 'tooth_of_thorn' ? '#ff8fb4'
           : data.source === 'dark_drain' ? this.neo.STATUS_STYLES?.dark_drain?.textColor || '#c98dff' : '#9affbd';
-        if (data.source !== 'dark_drain' || Number(data.healedAmount || 0) > 0.2) {
+        if (data.showHealPopup !== false && (data.source !== 'dark_drain' || Number(data.healedAmount || 0) > 0.2)) {
           this.neo.spawnHealPopup?.(entity.x, entity.y - 22, Number(data.healedAmount || 0), { color });
         }
         const now = Date.now();
@@ -2578,6 +2584,27 @@
         this.neo.spawnParticle?.({ x: entity.x, y: entity.y - 28, life: 1.1, text: 'LASER +', c: '#7fe0ff' });
         this.neo.ringBurst?.(entity.x, entity.y, 40, '#7fe0ff', 0.5);
         this.neo.playSfx?.('item_collect');
+      } else if (event.eventType === 'STATUS_REACTION') {
+        const radius = Number(data.radius || entity.radius || 0);
+        if (data.kind === 'toxic_burst') this.neo.spawnAoeShockwave?.(data.x, data.y, radius, data.color, 'explosion');
+        else if (data.kind === 'cauterize') this.neo.ringBurst?.(data.x, data.y, radius + 18, '#ffb35c', 0.24);
+        else if (data.kind === 'dark_siphon') this.neo.spawnParticle?.({ x: data.x, y: data.y - 8, life: 0.24, c: '#b48cff' });
+        else if (data.kind === 'ambush') this.neo.spawnParticle?.({ x: data.x, y: data.y - radius - 22, life: 0.6, text: 'AMBUSH', c: '#ffb37a' });
+        else if (data.kind === 'spread') {
+          this.neo.ringBurst?.(data.x, data.y, radius + 22, '#9be25a', 0.3);
+          this.neo.spawnParticle?.({ x: data.x, y: data.y - radius - 14, life: 0.4, text: 'SPREAD', c: '#cdf58f' });
+        } else if (data.kind === 'tool_poison') {
+          this.neo.ringBurst?.(data.x, data.y, radius * 0.5, '#9be25a', 0.36);
+          this.neo.spawnParticle?.({ x: data.x, y: data.y - 30, life: 0.5, text: 'PICKLE', c: '#cdf58f' });
+        } else if (data.kind === 'static_arc') {
+          const color = this.neo.STATUS_STYLES?.static?.color || '#9adfff';
+          this.neo.spawnParticle?.({ x: (data.x + data.sourceX) / 2, y: (data.y + data.sourceY) / 2, life: 0.18, c: color });
+          this.neo.ringBurst?.(data.x, data.y, radius + 8, color, 0.2);
+        }
+      } else if (event.eventType === 'ENEMY_HIT' && data.reaction) {
+        this.neo.spawnDamagePopup?.(entity.x, entity.y - 12, Number(data.damage || 0), { color: data.color, size: 15 });
+        if (data.label) this.neo.spawnParticle?.({ x: entity.x, y: entity.y - Number(entity.radius || 0) - 14,
+          life: 0.42, text: data.label, c: data.color });
       } else if (event.eventType === 'ENEMY_HIT' && data.statusTick) {
         const style = this.neo.STATUS_STYLES?.[data.attackKind] || { textColor: '#ffffff', color: '#ffffff' };
         this.neo.spawnDamagePopup?.(entity.x, entity.y - 10, Number(data.damage || 0), {

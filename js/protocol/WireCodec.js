@@ -131,7 +131,11 @@
     const table = message.type === 'GAMEPLAY_EVENTS' ? packEventTable(JSON.parse(json)) : null;
     const input = compression.strToU8(table ? JSON.stringify(table) : json);
     if (input.length > MAX_WIRE_DECODED_BYTES) throw new RangeError('Authority message exceeds wire size limit');
-    const compressed = compression.deflateSync(input, { level: 1 });
+    // Dense status timers contain many near-equal decimal values. A deeper
+    // match search reduces their traffic enough for a constrained peer to
+    // sustain the recovered 5 Hz cadence. Frames remain independent/lossless;
+    // the combat CPU and link gates cover the compression cost together.
+    const compressed = compression.deflateSync(input, { level: 6 });
     if (compressed.length + HEADER_BYTES >= input.length) return json;
     const wire = new Uint8Array(compressed.length + HEADER_BYTES);
     wire.set(MAGIC);

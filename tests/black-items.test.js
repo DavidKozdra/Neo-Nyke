@@ -162,6 +162,6 @@ describe('black relics', () => {
     expect(authority).toContain('tryAwakenAuthorityBlackBugAllies(state, playerAttacker, enemy, dealt, emitEvent)');
     expect(authority).toContain('reconcileGuaranteedItemAllies(state, player');
     expect(authority).toContain('player.heartOceanProjectileCount >= requiredProjectiles');
-    expect(authority).toContain("applyAuthorityStatus(state, enemy, 'fire', 1, 3.5, owner.id)");
+    expect(authority).toContain("applyFireStatus(state, enemy, 1, 3.5, owner.id, emitEvent)");
   });
 });

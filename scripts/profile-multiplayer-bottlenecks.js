@@ -9,6 +9,7 @@
 const { performance } = require('node:perf_hooks');
 const { CONTINUOUS_BEAM_MOVES } = require('../js/simulation/SharedMoveContent');
 const { readMoveChargeState } = require('../js/simulation/NetworkCombatSystem');
+const { syncCampaignItemStats } = require('../js/simulation/SharedItemEffectSystem');
 const {
   VirtualNetworkClock,
   LocalLoopbackNetwork,
@@ -175,10 +176,43 @@ function prepareZoneWorkload(room) {
   room.clock.runAll();
 }
 
+function prepareStatusWorkload(room) {
+  prepareCombatWorkload(room);
+  const state = room.authority.simulation.state;
+  const players = Object.values(state.players);
+  players.forEach((player, index) => {
+    player.items = { procy_pickle: 12, snake_knife: 6, hemes_scarf: 2, copper_penny: 2, weapon_fatigue: 4 };
+    player.ownedWeapons.metao_fire_staff = true;
+    player.equippedWeapon = index % 2 ? '' : 'metao_fire_staff';
+    player.equippedMoves.melee = 'smite';
+    player.ownedMoves.smite = true;
+    Object.assign(player, { x: 450, y: 350, hp: 5000, maxHp: 10000 });
+  });
+  syncCampaignItemStats(state);
+  Object.values(state.enemies).forEach((enemy, index) => {
+    const angle = index * Math.PI * 2 / 24;
+    // HP deliberately exceeds the max-HP damage basis so percentage DoTs do
+    // not empty the room halfway through this sustained stress measurement.
+    Object.assign(enemy, { x: 450 + Math.cos(angle) * 65, y: 350 + Math.sin(angle) * 65,
+      health: 1_000_000_000, maxHealth: 1_000_000, stunnedUntilTick: 1_000_000 });
+    enemy.statuses = { dark_drain: { stacks: 2, duration: 60, tick: 0, ownerId: players[index % players.length].id } };
+  });
+  Object.assign(room.combat, { statuses: true, reactions: 0, spreads: 0, statusHits: 0 });
+  const emit = room.authority._queueGameplayEvent.bind(room.authority);
+  room.authority._queueGameplayEvent = (eventType, data) => {
+    if (eventType === 'ENEMY_HIT' && data.reaction) room.combat.reactions++;
+    if (eventType === 'STATUS_REACTION' && data.kind === 'spread') room.combat.spreads++;
+    if (eventType === 'ENEMY_HIT' && data.statusTick) room.combat.statusHits++;
+    return emit(eventType, data);
+  };
+  room.authority.sendFullCorrection();
+  room.clock.runAll();
+}
+
 function sendRoomInputs(room, tick) {
   room.clients.forEach((client, playerIndex) => {
     const angle = ((tick * 0.15) + playerIndex * (Math.PI / 2)) % (Math.PI * 2);
-    client.sendInput({ moveX: room.combat?.zones ? 0 : Math.cos(angle), moveY: room.combat?.zones ? 0 : Math.sin(angle),
+    client.sendInput({ moveX: room.combat?.zones || room.combat?.statuses ? 0 : Math.cos(angle), moveY: room.combat?.zones || room.combat?.statuses ? 0 : Math.sin(angle),
       aimDirection: angle, buttons: room.combat?.zones ? 2 : room.combat?.beams ? 1 : 0 });
     if (!room.combat || tick % 6 !== 0) return;
     if (room.combat.zones) {
@@ -193,7 +227,9 @@ function sendRoomInputs(room, tick) {
 }
 
 function exercisedCombat(room) {
-  return room.combat.peakEnemies >= 24 && (room.combat.zones
+  return room.combat.peakEnemies >= 24 && (room.combat.statuses
+    ? room.combat.attacks > 0 && room.combat.reactions > 0 && room.combat.spreads > 0 && room.combat.statusHits > 0
+    : room.combat.zones
     ? room.combat.zoneCasts > 0 && room.combat.zoneHits > 0 && room.combat.zoneHeals > 0 && room.combat.peakZones >= 4
     : room.combat.beams
     ? room.combat.beamCasts > 0 && room.combat.beamHits > 0 && room.combat.peakChannels > 0
@@ -244,11 +280,13 @@ async function main() {
   const enforce = process.argv.includes('--enforce');
   const beams = process.argv.includes('--beams');
   const zones = process.argv.includes('--zones');
-  const combat = process.argv.includes('--combat') || beams || zones;
+  const statuses = process.argv.includes('--statuses');
+  const combat = process.argv.includes('--combat') || beams || zones || statuses;
   const beforeMemory = process.memoryUsage();
   const startedAt = performance.now();
   const instances = await Promise.all(Array.from({ length: rooms }, (_unused, index) => createRoom(index, players)));
-  if (zones) instances.forEach(prepareZoneWorkload);
+  if (statuses) instances.forEach(prepareStatusWorkload);
+  else if (zones) instances.forEach(prepareZoneWorkload);
   else if (beams) instances.forEach((room, index) => prepareBeamWorkload(room, index * players));
   else if (combat) instances.forEach(prepareCombatWorkload);
   const admissionMs = performance.now() - startedAt;
@@ -286,11 +324,16 @@ async function main() {
     playersPerRoom: players,
     totalPlayers: rooms * players,
     ticksPerRoom: ticks,
-    workload: zones ? 'overlapping-healing-zones' : beams ? 'sustained-beams' : combat ? 'sustained-combat' : 'movement',
+    workload: statuses ? 'status-reaction-cascades' : zones ? 'overlapping-healing-zones' : beams ? 'sustained-beams' : combat ? 'sustained-combat' : 'movement',
     ...(combat ? { combat: {
       enemiesPerRoom: 24,
       acceptedAttacks: instances.reduce((sum, room) => sum + room.combat.attacks, 0),
       peakProjectilesPerRoom: Math.max(...instances.map(room => room.combat.peakProjectiles)),
+      ...(statuses ? {
+        reactions: instances.reduce((sum, room) => sum + room.combat.reactions, 0),
+        spreads: instances.reduce((sum, room) => sum + room.combat.spreads, 0),
+        statusHits: instances.reduce((sum, room) => sum + room.combat.statusHits, 0),
+      } : {}),
       ...(zones ? {
         acceptedZoneCasts: instances.reduce((sum, room) => sum + room.combat.zoneCasts, 0),
         zoneHits: instances.reduce((sum, room) => sum + room.combat.zoneHits, 0),
@@ -337,4 +380,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { percentile, summarize, phaseDuration, prepareCombatWorkload, prepareBeamWorkload, prepareZoneWorkload, sendRoomInputs, createRoom, driveTick, verifyRoom };
+module.exports = { percentile, summarize, phaseDuration, prepareCombatWorkload, prepareBeamWorkload, prepareZoneWorkload, prepareStatusWorkload, sendRoomInputs, createRoom, driveTick, verifyRoom };

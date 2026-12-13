@@ -167,6 +167,8 @@
     RANGED_BEHAVIORS = new Set(),
     SPAWN_LOCK_TICKS = 15,
     resolveRoomObstacleMovement = (_room, _entity, x, y) => ({ x, y, blockedX: false, blockedY: false }),
+    decorateSharedFloorInterior,
+    getCampaignRoomWallRects, getCampaignStructureCollisionRect,
     circleIntersectsRoomObstacle = () => false,
     scaleCampaignDamage = options => Math.max(0, Number(options.damage || 0)),
     resolveCampaignEnemyHitDamage,
@@ -192,6 +194,10 @@
     tickCampaignStatuses = () => [],
     resolveCampaignEnemyStatusTickDamage,
     getCampaignStatusDrainHealing,
+    applyCampaignStatusReactions,
+    spreadCampaignStatusCocktail,
+    spreadCampaignTickStatus,
+    applyCampaignToolStatusBurst,
     deriveCampaignItemStats = () => ({}),
     getBugCardHeavyHitThreshold = stacks => Math.max(0.01, 0.11 - Math.max(1, Number(stacks || 1)) * 0.01),
     MIRROR_ITEM_EFFECT_STRENGTH = 0.88,
@@ -232,6 +238,9 @@
     applyCampaignRoomEntryReset = () => ({ ok: false, cancelledBeam: false }),
     applyCampaignRevive = player => ({ ok: true, health: player?.hp || 0 }),
     configureCampaignProjectile = projectile => projectile,
+    getCampaignPlayerProjectileDifficultyMultiplier, planCampaignProjectileEcho,
+    advanceCampaignProjectileSubSpawn,
+    resolveCampaignProjectileHitOptions,
     rollCampaignProjectileBounces = () => 0,
     steerCampaignHomingProjectile = projectile => projectile,
     advanceCampaignProjectile = (projectile, delta) => {
@@ -254,6 +263,8 @@
     resolveCampaignProjectileDrain = () => ({ healedAmount: 0, health: 0 }),
     resolveCampaignProjectileDestructibleImpact = projectile => ({ directDamage: Number(projectile?.damage || 1), blast: null }),
     resolveCampaignEnemyProjectileBlast = () => null,
+    resolveCampaignPlayerProjectileSplash,
+    findCampaignProjectileStaticSweepHit,
     planCampaignBoomerangReturn = () => null,
     resolveCampaignBoomerangCatch = () => ({ healedAmount: 0, health: 0, pickupImpulses: [] }),
     applyCampaignDestructibleDamage = () => ({ ok: false, drops: [] }),
@@ -347,6 +358,11 @@
     throw new Error('Shared built-in hero combat profiles are unavailable');
   }
   const combatRandomByState = new WeakMap();
+  const projectilePassStates = new WeakSet();
+  // A shot created during the projectile pass cannot run until the next pass.
+  // Anchor its lifetime/cadence there, while keeping spawnTick as its birth tick.
+  function firstProjectileStepTick(state) { return state.tick + (projectilePassStates.has(state) ? 1 : 0); }
+  const statusSpreadGuards = new WeakMap();
   const awardElapsedSecondsByState = new WeakMap();
   // Authority code must never fall through to ambient randomness. The normal
   // simulation path always supplies RandomService; this deterministic value
@@ -1468,7 +1484,7 @@
     player.moggysCoatPrimed = false;
     if (opening.stacks <= 0) return;
     opening.targets.forEach(enemy => {
-      applyAuthorityStatus(state, enemy, 'dark_drain', opening.stacks, opening.duration, player.id);
+      applyAuthorityCombatStatus(state, enemy, 'dark_drain', opening.stacks, opening.duration, player.id, emitEvent);
     });
     if (opening.targets.length > 0) emitEvent('MOGGYS_COAT_TRIGGERED', {
       playerId: player.id, roomId: room.id, stacks: opening.stacks, targetCount: opening.targets.length,
@@ -2277,6 +2293,11 @@
         durationTicks: Math.round(graffiti.durationSeconds * 20), pulseIntervalTicks: Math.round(graffiti.intervalSeconds * 20), rawDamage: true, knockback: graffiti.knockback,
       });
     }
+    if (action.action === 'ACTIVATE_EQUIPMENT') applyCampaignToolStatusBurst(player, {
+      ...authorityStatusSpreadOptions(state, player, emitEvent),
+      apply: (target, key, stacks, duration) => applyAuthorityCombatStatus(state, target, key, stacks, duration, player.id, emitEvent),
+      spread: (target, options) => spreadAuthorityStatusCocktail(state, target, player, emitEvent, options),
+    });
     emitEvent(action.action === 'ACTIVATE_EQUIPMENT' ? 'EQUIPMENT_ACTIVATED' : 'INVENTORY_CHANGED', {
       playerId: player.id, roomId: player.roomId, ...result,
     });
@@ -2597,7 +2618,7 @@
         if (intent.kind === 'bleed_splash') {
           livingEncounterEnemies(state, enemy.roomId).forEach(target => {
             if (target.id === enemy.id || Math.hypot(target.x - intent.x, target.y - intent.y) > intent.radius + Number(target.radius || 20)) return;
-            applyAuthorityStatus(state, target, 'bleed', intent.stacks, intent.duration, player.id);
+            applyAuthorityAreaStatus(state, target, 'bleed', intent.stacks, intent.duration, player, emitEvent);
           });
         } else if (intent.kind === 'grave_zone' && room) {
           room.hazards = Array.isArray(room.hazards) ? room.hazards : [];
@@ -2738,6 +2759,7 @@
     });
     if (result.healed > 0 && options.emitHeal !== false) emitEvent('PLAYER_HEALED', {
       playerId: player.id, roomId: player.roomId, source, healedAmount: result.healed, health: player.hp,
+      ...(options.showHealPopup === false ? { showHealPopup: false } : {}),
     });
     if (result.barrierAdded > 0 && options.showBarrier !== false) emitEvent('PLAYER_BARRIER_GAINED', {
       playerId: player.id, roomId: player.roomId, source, amount: result.barrierAdded,
@@ -2814,11 +2836,12 @@
     });
     const randomService = combatRandomByState.get(state);
     const capeActive = !details.nativeEnemyAttack && Number(attacker?.equipmentEffectsUntilTick?.el_bartos_cape || 0) > Number(state.tick || 0);
+    const elBartoAmbush = !!attacker?.elBartoAmbushReady && capeActive;
     const canCrit = details.canCrit !== false;
     const crit = resolveCampaignCrit({
       itemStats: canCrit ? hitItemStats : {},
       critBonus: details.critBonus,
-      forced: canCrit && (sparkleMultiplier > 1 || (!!attacker?.elBartoAmbushReady && capeActive)),
+      forced: canCrit && (sparkleMultiplier > 1 || elBartoAmbush),
       random: canCrit && randomService ? () => randomService.next('encounter') : () => 1,
     });
     const incoming = resolveCampaignEnemyHitDamage({
@@ -2827,7 +2850,6 @@
       graveZoneActive: state.tick < Number(enemy.graveZoneVulnerableUntilTick || 0),
       hasSlow: getCampaignStatusStacks(enemy, 'slow') > 0, crit,
     });
-    if (canCrit && attacker?.elBartoAmbushReady && capeActive) attacker.elBartoAmbushReady = false;
     const absorbed = details.ignoreBarrier ? 0 : Math.min(incoming, Math.max(0, Number(enemy.barrier || 0)));
     enemy.barrier = Math.max(0, Number(enemy.barrier || 0) - absorbed);
     const dealt = incoming - absorbed;
@@ -2843,7 +2865,7 @@
     // the impulse pushes the enemy away along the hit angle so the world's
     // physics carries the shove, then the client shakes on the ENEMY_HIT event.
     const ccLevel = authorityEnemyCcLevel(state, enemy);
-    const knockback = Number(details.knockback || 0) * getEntityLevelKnockbackMultiplier(attacker)
+    const knockback = Number(details.knockback || 0) * getEntityLevelKnockbackMultiplier(details.knockbackAttacker || attacker)
       * Number(hitItemStats.knockbackMultiplier || 1);
     const appliedKnockback = resolveCampaignEnemyKnockback({
       knockback, ccLevel, fullyAbsorbed: absorbed > 0 && dealt <= 0,
@@ -2880,6 +2902,20 @@
       && attacker === playerAttacker && !(absorbed > 0 && dealt <= 0)) {
       rollAuthorityThornDrain(state, playerAttacker, enemy, emitEvent, details);
     }
+    // Campaign hitEnemy resolves item statuses before the death transaction,
+    // including lethal hits and AOE contacts. All callers supply hit options
+    // here so no attack can omit, double-apply, or reorder those procs.
+    if (playerAttacker && attacker === playerAttacker && !details.nativeEnemyAttack && !details.preScaled
+      && !(absorbed > 0 && dealt <= 0)) {
+      if (elBartoAmbush) {
+        playerAttacker.elBartoAmbushReady = false;
+        applyAuthorityCombatStatus(state, enemy, 'bleed', 1, 4.5, playerId, emitEvent);
+        applyAuthorityCombatStatus(state, enemy, 'poison', 1, 4.5, playerId, emitEvent);
+        emitEvent('STATUS_REACTION', { enemyId: enemy.id, playerId, roomId: enemy.roomId, kind: 'ambush', x: enemy.x, y: enemy.y });
+      }
+      applyAuthorityOnHitStatusProcs(state, enemy, playerAttacker, details.hitOptions || details, randomService, emitEvent);
+      if (crit.isCrit && enemy.health > 0) spreadAuthorityStatusCocktail(state, enemy, playerAttacker, emitEvent);
+    }
     if (enemy.health <= 0) defeatEnemy(state, enemy, playerId, emitEvent);
     return true;
   }
@@ -2909,21 +2945,107 @@
     });
   }
 
-  function applyFireStatus(state, enemy, stacks, duration, playerId) {
-    const owner = state.players?.[playerId];
-    const durationMultiplier = Math.max(1, Number(owner?.itemStats?.statusDurationMultiplier || 1))
-      * (owner?.characterKey === 'metao' ? 1.15 : 1);
-    return applyAuthorityStatus(state, enemy, 'fire', stacks, Number(duration || 0) * durationMultiplier, playerId);
+  function authorityStatusSpreadOptions(state, owner, emitEvent) {
+    if (!statusSpreadGuards.has(state)) statusSpreadGuards.set(state, {});
+    return {
+      guard: statusSpreadGuards.get(state), itemStats: owner.itemStats || {}, currentTick: state.tick,
+      random: () => combatRandomByState.get(state)?.next('encounter') ?? 1,
+      visitTargets: (source, _radius, visit) => livingEncounterEnemies(state, source.roomId).forEach(visit),
+      present: (kind, target, source, radius) => emitEvent('STATUS_REACTION', {
+        ...(!state.players?.[target.id] ? { enemyId: target.id } : {}), playerId: owner.id, roomId: target.roomId, kind,
+        x: target.x, y: target.y, radius: radius ?? Number(target.radius || 0),
+        ...(source ? { sourceX: source.x, sourceY: source.y } : {}),
+      }),
+    };
   }
 
-  function applyPoisonStatus(state, enemy, stacks, duration, playerId) {
-    const owner = state.players?.[playerId];
-    const durationMultiplier = Math.max(1, Number(owner?.itemStats?.statusDurationMultiplier || 1))
-      * (owner?.characterKey === 'metao' ? 1.15 : 1);
-    return applyAuthorityStatus(state, enemy, 'poison', stacks, Number(duration || 0) * durationMultiplier, playerId);
+  function spreadAuthorityStatusCocktail(state, source, owner, emitEvent, options = {}) {
+    if (!owner || owner.downed || owner.disconnected || owner.roomId !== source?.roomId) return;
+    return spreadCampaignStatusCocktail(source, {
+      ...options, ...authorityStatusSpreadOptions(state, owner, emitEvent),
+      apply: (target, key, stacks, duration) => {
+        applyAuthorityStatus(state, target, key, stacks, duration, owner.id);
+        triggerAuthorityStatusReactions(state, target, key, owner.id, emitEvent);
+      },
+    });
   }
 
-  function applyAuthorityOnHitStatusProcs(state, enemy, player, hitOptions, random) {
+  function triggerAuthorityStatusReactions(state, enemy, key, playerId, emitEvent) {
+    const owner = state.players?.[playerId];
+    if (!owner || owner.downed || owner.disconnected || enemy?.roomId !== owner.roomId) return;
+    applyCampaignStatusReactions(enemy, key, {
+      ...authorityStatusSpreadOptions(state, owner, emitEvent), hasOwner: true,
+      playerTarget: !!state.players?.[enemy?.id],
+      damage: (target, damage, color, label) => {
+        if (target.dead || damage <= 0) return;
+        const dealt = scaleCampaignDamage({ damage, enemy: target, raw: true,
+          loopNumber: Math.max(1, Math.floor(Number(state.runLoopIndex || 0)) + 1),
+          enemyLoopDamageReduction: authorityDifficulty(state).enemyLoopDamageReduction });
+        target.health -= dealt;
+        emitEvent('ENEMY_HIT', { enemyId: target.id, playerId, damage: dealt, health: target.health,
+          reaction: true, color, label, attackKind: 'status_reaction' });
+        if (target.health <= 0) defeatEnemy(state, target, playerId, emitEvent);
+      },
+      blast: (source, radius, damage, color) => {
+        // The campaign's source-enemy blast also damages nearby players and
+        // props. Its enemy hits use hero damage/items and source knockback level.
+        livingRoomPlayers(state, source.roomId).forEach(target => {
+          if (Math.hypot(target.x - source.x, target.y - source.y) > radius + Number(target.radius || CAMPAIGN_PLAYER_RADIUS)) return;
+          damagePlayer(state, target, damage, source.id, emitEvent, 'toxic_burst', {
+            sourceKey: source.type, angle: Math.atan2(target.y - source.y, target.x - source.x), knockback: 200,
+          });
+        });
+        livingEncounterEnemies(state, source.roomId).forEach(target => {
+          if (target === source || Math.hypot(target.x - source.x, target.y - source.y) > radius + Number(target.radius || 0)) return;
+          damageEnemy(state, target, damage, owner.id, emitEvent, { attackKind: 'toxic_burst', areaHit: true,
+            angle: Math.atan2(target.y - source.y, target.x - source.x), knockback: 180, knockbackAttacker: source });
+        });
+        const room = currentRoom(state, source.roomId);
+        (room?.destructibles || []).forEach(prop => {
+          if (!prop.broken && !prop.hidden && Math.hypot(prop.x - source.x, prop.y - source.y) <= radius + Number(prop.r || 0)) {
+            damageNetworkDestructible(state, source.roomId, prop, damage, emitEvent, combatRandomByState.get(state),
+              { playerId, attackKind: 'toxic_burst', sourceX: source.x, sourceY: source.y, impactType: 'blast', force: 1.6 });
+          }
+        });
+        emitEvent('STATUS_REACTION', { enemyId: source.id, playerId, roomId: source.roomId, kind: 'toxic_burst',
+          x: source.x, y: source.y, radius, color });
+      },
+      areaStatus: (source, radius, status, stacks, duration) => {
+        livingEncounterEnemies(state, source.roomId).forEach(target => {
+          if (target === source || Math.hypot(target.x - source.x, target.y - source.y) > radius + Number(target.radius || 0)) return;
+          applyAuthorityAreaStatus(state, target, status, stacks, duration, owner, emitEvent);
+        });
+      },
+      heal: amount => healAuthorityPlayer(state, owner, amount, 'dark_siphon', emitEvent, { showBarrier: false, showHealPopup: false }),
+      spread: source => spreadAuthorityStatusCocktail(state, source, owner, emitEvent),
+    });
+  }
+
+  function applyAuthorityAreaStatus(state, target, key, stacks, duration, owner, emitEvent) {
+    const result = applyAuthorityStatus(state, target, key, stacks,
+      Number(duration || 0) * Number(owner?.itemStats?.aoeStatusDurationMultiplier || 1), owner?.id);
+    triggerAuthorityStatusReactions(state, target, key, owner?.id, emitEvent);
+    return result;
+  }
+
+  function applyAuthorityCombatStatus(state, target, key, stacks, duration, playerId, emitEvent) {
+    const owner = state.players?.[playerId];
+    const durationMultiplier = Number(owner?.itemStats?.statusDurationMultiplier || 1)
+      * (['fire', 'poison'].includes(key) && owner?.characterKey === 'metao' ? 1.15 : 1);
+    const result = applyAuthorityStatus(state, target, key, stacks, Number(duration || 0) * durationMultiplier, playerId);
+    triggerAuthorityStatusReactions(state, target, key, playerId, emitEvent);
+    return result;
+  }
+
+  function applyFireStatus(state, enemy, stacks, duration, playerId, emitEvent = () => {}) {
+    return applyAuthorityCombatStatus(state, enemy, 'fire', stacks, duration, playerId, emitEvent);
+  }
+
+  function applyPoisonStatus(state, enemy, stacks, duration, playerId, emitEvent = () => {}) {
+    return applyAuthorityCombatStatus(state, enemy, 'poison', stacks, duration, playerId, emitEvent);
+  }
+
+  function applyAuthorityOnHitStatusProcs(state, enemy, player, hitOptions, random, emitEvent = () => {}) {
     if (!enemy || enemy.dead || !player) return [];
     const statuses = ensureCampaignStatuses(enemy);
     const activeStatusCount = Object.values(statuses).filter(status => Number(status?.stacks || 0) > 0).length;
@@ -2933,18 +3055,16 @@
       activeStatusCount,
       copperPennyStacks: Number(player.items?.copper_penny || 0),
       targetSlowStacks: getCampaignStatusStacks(enemy, 'slow'),
-      canBlind: enemy.type !== 'god' && !getEnemyDefinition(enemy.type)?.boss,
+      canBlind: enemy.type !== 'god',
       random: typeof random === 'function' ? random : () => random?.next?.('encounter') ?? 1,
     });
     procs.forEach(proc => {
       if (proc.kind === 'status') {
-        const durationMultiplier = proc.key === 'slow'
-          ? 1
-          : Math.max(1, Number(player.itemStats?.statusDurationMultiplier || 1))
-            * (['fire', 'poison'].includes(proc.key) && player.characterKey === 'metao' ? 1.15 : 1);
-        applyAuthorityStatus(state, enemy, proc.key, proc.stacks, Number(proc.duration || 0) * durationMultiplier, player.id, {
-          damageMultiplier: proc.damageMultiplier,
-        });
+        if (proc.key === 'slow') applyAuthorityStatus(state, enemy, proc.key, proc.stacks, proc.duration, player.id);
+        else applyAuthorityCombatStatus(state, enemy, proc.key, proc.stacks, proc.duration, player.id, emitEvent);
+        // Campaign applies the power roll after the status wrapper/reactions.
+        const status = enemy.statuses?.[proc.key];
+        if (status?.stacks > 0 && proc.damageMultiplier > 1) status.damageMultiplier = Math.max(Number(status.damageMultiplier || 1), proc.damageMultiplier);
         return;
       }
       if (proc.kind === 'blind') {
@@ -3050,31 +3170,39 @@
       bouncesRemaining: Math.max(0, Math.floor(Number(definition.bouncesRemaining || 0))),
       subSpawn: definition.subSpawn ? {
         ...definition.subSpawn,
-        nextSpawnTick: state.tick + Math.max(1, Number(definition.subSpawn.intervalSeconds || 0.2) * 20),
+        timer: Number(definition.subSpawn.intervalSeconds || 0.2),
       } : null,
     };
     configureCampaignProjectile(projectile, {
       enemy: false,
       itemStats: definition.nativeEnemyAttack ? {} : player.itemStats,
+      difficultySpeedMultiplier: definition.nativeEnemyAttack ? 1 : getCampaignPlayerProjectileDifficultyMultiplier(
+        state.matchRules?.difficultyKey || state.matchRules?.difficulty?.key),
+      homingStrengthMultiplier: getCampaignPlayerProjectileDifficultyMultiplier(
+        state.matchRules?.difficultyKey || state.matchRules?.difficulty?.key),
+      homingDefinition: definition,
       random: randomService ? () => randomService.next('encounter') : () => 0.5,
       hasExplicitHoming: Object.prototype.hasOwnProperty.call(definition, 'homing'),
       hasExplicitBounces: Object.prototype.hasOwnProperty.call(definition, 'bouncesRemaining'),
     });
-    projectile.expiresTick = state.tick + Math.ceil(Number(projectile.lifeTicks || lifeTicks));
+    projectile.expiresTick = firstProjectileStepTick(state) + Math.ceil(Number(projectile.lifeTicks || lifeTicks));
     state.projectiles[projectileId] = projectile;
     if (!definition.nativeEnemyAttack && !definition.heartOceanEcho && Number(player.items?.heart_of_the_ocean || 0) > 0) {
       const requiredProjectiles = Math.max(1, Number(player.itemStats?.heartOceanProjectileRequirement || 2));
       player.heartOceanProjectileCount = Math.max(0, Number(player.heartOceanProjectileCount || 0)) + 1;
       if (player.heartOceanProjectileCount >= requiredProjectiles) {
         player.heartOceanProjectileCount = 0;
-        const echoAngle = angle + ((randomService?.next?.('encounter') ?? 0.5) < 0.5 ? -0.12 : 0.12);
+        const rawSpeed = Number(definition.speed ?? PROJECTILE_SPEED);
+        const echo = planCampaignProjectileEcho({ x: projectile.x, y: projectile.y,
+          vx: Math.cos(angle) * rawSpeed, vy: Math.sin(angle) * rawSpeed,
+        }, () => randomService?.next?.('encounter') ?? 0.5);
         createPlayerProjectile(state, player, {
           ...definition,
           heartOceanEcho: true,
-          originX: projectile.x,
-          originY: projectile.y,
+          originX: echo.x,
+          originY: echo.y,
           spawnDistance: 0,
-        }, echoAngle);
+        }, echo.angle);
       }
     }
     return projectile;
@@ -3439,8 +3567,8 @@
           const hitAngle = Math.atan2(enemy.y - entity.y, enemy.x - entity.x);
           damageEnemy(state, enemy, entity.damage, owner.id, emitEvent, {
             attackKind: entity.abilityId, angle: hitAngle, knockback: entity.knockback,
+            hitOptions: { bleedChance: 1, bleedStacks: entity.bleedStacks, bleedDuration: entity.bleedDuration },
           });
-          if (!enemy.dead) applyAuthorityStatus(state, enemy, 'bleed', entity.bleedStacks, entity.bleedDuration, owner.id);
           targetIds.push(enemy.id);
         });
         delete state.abilityEntities[entityId];
@@ -3511,16 +3639,16 @@
           ...(entity.rawDamage ? { rawDamage: true } : {}),
           ...(entity.kind === 'excalibur_strike' ? { ignoreGodMode: true } : {}),
         });
-        if (!enemy.dead && abilityId === 'fire_circle') applyFireStatus(state, enemy, 1, 2.8, owner.id);
+        if (!enemy.dead && abilityId === 'fire_circle') applyFireStatus(state, enemy, 1, 2.8, owner.id, emitEvent);
         if (!enemy.dead && abilityId === 'floor_lava' && state.tick >= Number(entity.nextStatusTick || 0)) {
-          applyAuthorityStatus(state, enemy, 'fire', 1, Number(entity.fireDurationSeconds || 2.8), owner.id);
+          applyFireStatus(state, enemy, 1, Number(entity.fireDurationSeconds || 2.8), owner.id, emitEvent);
         }
         if (!enemy.dead && abilityId === 'chaos_burst') {
-          applyPoisonStatus(state, enemy, 1, Number(entity.poisonDurationSeconds || 4.8), owner.id);
-          if (entity.isMetao) applyFireStatus(state, enemy, 1, Number(entity.fireDurationSeconds || 3.5), owner.id);
+          applyAuthorityAreaStatus(state, enemy, 'poison', 1, Number(entity.poisonDurationSeconds || 4.8), owner, emitEvent);
+          if (entity.isMetao) applyAuthorityAreaStatus(state, enemy, 'fire', 1, Number(entity.fireDurationSeconds || 3.5), owner, emitEvent);
         }
         if (!enemy.dead && abilityId === 'bug_card' && entity.fireBug) {
-          applyAuthorityStatus(state, enemy, 'fire', 1, 3.5, owner.id);
+          applyFireStatus(state, enemy, 1, 3.5, owner.id, emitEvent);
         }
         targetIds.push(enemy.id);
       });
@@ -3729,9 +3857,9 @@
       if (target) {
         const hitAngle = Number(hitSegment?.angle ?? baseAngle + offset);
         damageEnemy(state, target, glasses.damage, player.id, emitEvent, {
-          attackKind: 'lazer_glasses', angle: hitAngle, knockback: glasses.knockback,
+          attackKind: 'lazer_glasses', angle: hitAngle, knockback: glasses.knockback, hitOptions: glasses.hitOptions,
         });
-        if (!target.dead) applyAuthorityOnHitStatusProcs(state, target, player, glasses.hitOptions, random);
+
         targetIds.push(target.id);
         const visited = new Set([target]);
         let source = target;
@@ -3743,9 +3871,9 @@
           visited.add(chained);
           const chainDamage = Math.max(1, Math.round(glasses.damage * glasses.chainDamageMultiplier));
           damageEnemy(state, chained, chainDamage, player.id, emitEvent, {
-            attackKind: 'lazer_glasses', angle: Math.atan2(chained.y - source.y, chained.x - source.x), knockback: glasses.chainKnockback,
+            attackKind: 'lazer_glasses', angle: Math.atan2(chained.y - source.y, chained.x - source.x), knockback: glasses.chainKnockback, hitOptions: { beamFx: true },
           });
-          if (!chained.dead) applyAuthorityOnHitStatusProcs(state, chained, player, { beamFx: true }, random);
+
           targetIds.push(chained.id);
           source = chained;
         }
@@ -3776,9 +3904,9 @@
       visited.add(chained);
       const chainDamage = Math.max(1, Math.round(baseDamage * damageMultiplier));
       damageEnemy(state, chained, chainDamage, player.id, emitEvent, {
-        attackKind, angle: Math.atan2(chained.y - source.y, chained.x - source.x), knockback: 55,
+        attackKind, angle: Math.atan2(chained.y - source.y, chained.x - source.x), knockback: 55, hitOptions: { beamFx: true },
       });
-      if (!chained.dead) applyAuthorityOnHitStatusProcs(state, chained, player, { beamFx: true }, random);
+
       targetIds.push(chained.id);
       source = chained;
     }
@@ -3815,11 +3943,8 @@
         knockback: sweepKnockback,
         rawDamage: !!definition.rawDamage,
         melee: !!definition.melee,
+        hitOptions: { ...definition, itemBleedChance: Number(player.itemStats?.bleedChance || 0) },
       });
-      if (!enemy.dead) applyAuthorityOnHitStatusProcs(state, enemy, player, {
-        ...definition,
-        itemBleedChance: Number(player.itemStats?.bleedChance || 0),
-      }, random);
     });
     // PvP never passes validationState; its target check remains current-tick.
     const rivals = rivalPlayers(validationWorld, validationPlayer)
@@ -3840,9 +3965,9 @@
     targetsInArc(state, player, angle, smite.stab.range, smite.stab.arc).forEach(candidate => {
       const enemy = candidate.enemy;
       damageEnemy(state, enemy, smite.stab.damage, player.id, emitEvent, {
-        attackKind: definition.weaponKey, angle: candidate.angle, knockback: smite.stab.knockback, lightning: true,
+        attackKind: definition.weaponKey, angle: candidate.angle, knockback: smite.stab.knockback, lightning: true, hitOptions: smite.stab.hitOptions,
       });
-      if (!enemy.dead) applyAuthorityOnHitStatusProcs(state, enemy, player, smite.stab.hitOptions, random);
+
       targetIds.push(enemy.id);
     });
     const room = currentRoom(state, player.roomId);
@@ -3886,9 +4011,9 @@
         targetIds.push(target.id);
         damageEnemy(state, target, damage, player.id, emitEvent, {
           attackKind: definition.weaponKey, strike: jump,
-          angle: Math.atan2(target.y - origin.y, target.x - origin.x), knockback: smite.chain.knockback, lightning: true,
+          angle: Math.atan2(target.y - origin.y, target.x - origin.x), knockback: smite.chain.knockback, lightning: true, hitOptions: smite.chain.hitOptions,
         });
-        if (!target.dead) applyAuthorityOnHitStatusProcs(state, target, player, smite.chain.hitOptions, random);
+
       } else {
         damageNetworkDestructible(state, player.roomId, target, Math.max(2, Math.round(damage / 10)), emitEvent, random, { playerId: player.id, attackKind: definition.weaponKey });
       }
@@ -3916,15 +4041,9 @@
       if (distance > swipe.range + Number(enemy.radius || 20) || angleDifference(enemyAngle, angle) > swipe.arc) return;
       damageEnemy(state, enemy, swipe.damage, player.id, emitEvent, {
         attackKind: 'mooggy_swipe', angle, knockback: swipe.knockback,
+        hitOptions: { bleedChance: swipe.bleedChance, bleedStacks: swipe.bleedStacks,
+          bleedDuration: swipe.bleedDurationSeconds },
       });
-      // Campaign supplies the swipe's bleed as a hit option to hitEnemy(),
-      // which rolls it alongside every other on-hit status proc. Applying it
-      // directly here made every successful multiplayer swipe bleed.
-      if (!enemy.dead) applyAuthorityOnHitStatusProcs(state, enemy, player, {
-        bleedChance: swipe.bleedChance,
-        bleedStacks: swipe.bleedStacks,
-        bleedDuration: swipe.bleedDurationSeconds,
-      }, random);
       targetIds.push(enemy.id);
     });
     chipDestructiblesInArc(state, player, angle, swipe.range, swipe.arc, emitEvent, random, 'focused', swipe.propArcBonus);
@@ -4865,19 +4984,17 @@
             hitThisTick.add(enemy.id);
             damageEnemy(state, enemy, tickDamage, player.id, emitEvent, {
               attackKind: channel.moveKey, angle: hitSegment.angle, knockback: beamKnockback, critBonus: profile.critBonus,
-              skipDrainRoll: channel.moveKey === 'thorn_blood_beams',
+              skipDrainRoll: channel.moveKey === 'thorn_blood_beams', hitOptions: { beamFx: true },
             });
             targetIds.push(enemy.id);
             if (enemy.dead) return;
-            applyAuthorityOnHitStatusProcs(state, enemy, player, { beamFx: true }, roll);
             applyAuthorityCampaignBeamChain(state, player, enemy, tickDamage, emitEvent, roll, channel.moveKey, targetIds);
             resolveCampaignBeamStatusProcs(channel.moveKey, roll).forEach(proc => {
               if (proc.key === 'freeze') {
                 enemy.stunnedUntilTick = Math.max(Number(enemy.stunnedUntilTick || 0), state.tick + Math.ceil(proc.seconds * 20));
                 applyAuthorityStatus(state, enemy, 'slow', proc.stacks, proc.duration, player.id);
-              } else if (proc.key === 'poison') applyPoisonStatus(state, enemy, proc.stacks, proc.duration, player.id);
-              else applyAuthorityStatus(state, enemy, proc.key, proc.stacks,
-                proc.duration * Math.max(1, Number(itemStats.statusDurationMultiplier || 1)), player.id);
+              } else if (proc.key === 'poison') applyPoisonStatus(state, enemy, proc.stacks, proc.duration, player.id, emitEvent);
+              else applyAuthorityCombatStatus(state, enemy, proc.key, proc.stacks, proc.duration, player.id, emitEvent);
             });
           });
           rivalPlayers(state, player).forEach(target => {
@@ -5510,7 +5627,7 @@
             const y = fromY + (toY - fromY) * t;
             if (Math.hypot(enemy.x - x, enemy.y - y) > lineRadius + Number(enemy.radius || 20)) return;
             damageEnemy(state, enemy, lineDamage, player.id, emitEvent, { attackKind: moveKey, angle: Math.atan2(enemy.y - fromY, enemy.x - fromX), knockback: 170 });
-            if (!enemy.dead) applyAuthorityStatus(state, enemy, 'bleed', 3, 5, player.id);
+            if (!enemy.dead) applyAuthorityCombatStatus(state, enemy, 'bleed', 3, 5, player.id, emitEvent);
             targetIds.push(enemy.id);
           });
           (room?.destructibles || []).forEach(prop => {
@@ -5531,7 +5648,7 @@
           applyLine(hop.fromX, hop.fromY, hop.x, hop.y);
           if (!hop.target.dead) {
             damageEnemy(state, hop.target, baseDamage, player.id, emitEvent, { attackKind: moveKey, angle: Math.atan2(hop.target.y - player.y, hop.target.x - player.x), knockback: 185 });
-            if (!hop.target.dead) applyAuthorityStatus(state, hop.target, 'bleed', 4, 5, player.id);
+            if (!hop.target.dead) applyAuthorityCombatStatus(state, hop.target, 'bleed', 4, 5, player.id, emitEvent);
             targetIds.push(hop.target.id);
           }
         });
@@ -5659,7 +5776,9 @@
           player.vx = Number(player.vx || 0) - Math.cos(angle) * bomb.recoil;
           player.vy = Number(player.vy || 0) - Math.sin(angle) * bomb.recoil;
         } else if (moveKey === 'power_disks') {
-          createPowerDiskBurstDescriptors({ characterKey: player.characterKey || player.character }).forEach(disk => {
+          createPowerDiskBurstDescriptors({ characterKey: player.characterKey || player.character,
+            damageMultiplier: player.itemStats?.beamDamageMultiplier,
+          }).forEach(disk => {
             projectileIds.push(createPlayerProjectile(state, player, {
               kind: disk.kind,
               attackKind: moveKey,
@@ -6152,7 +6271,7 @@
             knockback: 200,
             ignoreGodMode: true,
           });
-          if (!enemy.dead) applyAuthorityStatus(state, enemy, 'bleed', pounce.bleedStacks, pounce.bleedDurationSeconds, player.id);
+          if (!enemy.dead) applyAuthorityAreaStatus(state, enemy, 'bleed', pounce.bleedStacks, pounce.bleedDurationSeconds, player, emitEvent);
           targetIds.push(enemy.id);
         });
         damageRivalsInRadius(state, player, player.x, player.y, pounce.radius, pounce.burstBaseDamage, emitEvent, moveKey, targetIds);
@@ -6228,7 +6347,7 @@
             knockback: hairball.knockback,
           });
           if (!enemy.dead) {
-            applyPoisonStatus(state, enemy, hairball.poisonStacks, hairball.poisonDurationSeconds, player.id);
+            applyAuthorityAreaStatus(state, enemy, 'poison', hairball.poisonStacks, hairball.poisonDurationSeconds, player, emitEvent);
             enemy.stunnedUntilTick = Math.max(Number(enemy.stunnedUntilTick || 0), state.tick + Math.ceil(hairball.stunSeconds * 20));
             applyAuthorityStatus(state, enemy, 'slow', hairball.slowStacks, hairball.slowDurationSeconds, player.id);
           }
@@ -6250,8 +6369,8 @@
               ignoreGodMode: true,
             });
             if (!enemy.dead) {
-              applyPoisonStatus(state, enemy, 1, eruption.poisonDurationSeconds, player.id);
-              if (eruption.isMetao) applyFireStatus(state, enemy, 1, eruption.fireDurationSeconds, player.id);
+              applyAuthorityAreaStatus(state, enemy, 'poison', 1, eruption.poisonDurationSeconds, player, emitEvent);
+              if (eruption.isMetao) applyAuthorityAreaStatus(state, enemy, 'fire', 1, eruption.fireDurationSeconds, player, emitEvent);
             }
             targetIds.push(enemy.id);
           });
@@ -7022,8 +7141,7 @@
       random: () => combatRandomByState.get(state)?.next('encounter') ?? 1,
     });
     if (scarfRetaliation) {
-      const durationMultiplier = Math.max(1, Number(itemStats.statusDurationMultiplier || 1));
-      applyAuthorityStatus(state, attacker, scarfRetaliation.kind, scarfRetaliation.stacks, scarfRetaliation.duration * durationMultiplier, player.id);
+      applyAuthorityCombatStatus(state, attacker, scarfRetaliation.kind, scarfRetaliation.stacks, scarfRetaliation.duration, player.id, emitEvent);
       emitEvent('ITEM_DAMAGE_EFFECT', {
         playerId: player.id, itemKey: 'hemes_scarf', kind: 'retaliate_bleed', enemyId: attacker.id,
       });
@@ -7363,9 +7481,9 @@
             );
             if (!hit) return;
             damageEnemy(state, enemy, Number(hazard.damage || 30), owner.id, emitEvent, {
-              attackKind: 'lightning_cross', angle: hit.angle, knockback: Number(hazard.knockback || 120),
+              attackKind: 'lightning_cross', angle: hit.angle, knockback: Number(hazard.knockback || 120), lightning: true,
             });
-            if (!enemy.dead) applyAuthorityOnHitStatusProcs(state, enemy, owner, { lightning: true }, combatRandomByState.get(state));
+
             healAuthorityPlayer(state, owner, Number(owner.maxHp || 100) * Number(hazard.healPct || 0), 'lightning_cross', emitEvent);
           });
           return;
@@ -7758,6 +7876,15 @@
           if (heal > 0) healAuthorityPlayer(state, owner, heal, key, emitEvent);
           if (enemy.health <= 0) defeatEnemy(state, enemy, status.ownerId, emitEvent);
           return damage;
+        },
+        onTick: (key, status) => {
+          if (key !== 'poison' && key !== 'static') return;
+          const owner = state.players?.[status.ownerId];
+          if (!owner || owner.downed || owner.disconnected || owner.roomId !== enemy.roomId) return;
+          spreadCampaignTickStatus(enemy, key, status, {
+            ...authorityStatusSpreadOptions(state, owner, emitEvent),
+            apply: (target, kind, stacks, duration) => applyAuthorityCombatStatus(state, target, kind, stacks, duration, owner.id, emitEvent),
+          });
         },
       });
     });
@@ -8465,13 +8592,14 @@
     };
     state.projectiles[projectileId] = {
       id: projectileId, type: options.type || 'mirror_shot', kind: options.kind || options.type || 'mirror_shot', ownerId: enemy.id, hostile: true, roomId: enemy.roomId,
+      ...(options.color ? { color: options.color } : {}),
       fromRival: enemy.type === 'rival',
       x: Number.isFinite(Number(options.originX)) ? Number(options.originX) : Number(enemy.x) + Math.cos(angle) * (Number(enemy.radius || 16) + 7),
       y: Number.isFinite(Number(options.originY)) ? Number(options.originY) : Number(enemy.y) + Math.sin(angle) * (Number(enemy.radius || 16) + 7),
       vx: Math.cos(angle) * speed * difficultySpeedMultiplier, vy: Math.sin(angle) * speed * difficultySpeedMultiplier, radius: Number(options.radius || 6),
       damage: Math.max(1, Number(options.damage || enemy.contactDamage || 20)),
       knockback: Math.max(0, Number(options.knockback || 120) * Number(mirrorStats.knockbackMultiplier || 1)), attackKind: options.attackKind || 'mirror_weapon',
-      spawnTick: state.tick, expiresTick: state.tick + Math.max(1, Math.ceil(Number(options.life || 1) * 20)),
+      spawnTick: state.tick, expiresTick: firstProjectileStepTick(state) + Math.max(1, Math.ceil(Number(options.life || 1) * 20)),
       remainingPierces: Math.max(0, Number(options.pierce || 0)), hitEnemyIds: [],
       fireStacks: Number(options.fireStacks || 0), fireDuration: Number(options.fireDuration || 0),
       splashFireStacks: Math.max(0, Number(options.splashFireStacks || 0)),
@@ -8489,7 +8617,7 @@
       homingTurnRate: Math.max(0, Number(options.homingTurnRate ?? (grantedHoming ? 0.75 + homingStrength * 3.5 : 0))),
       subSpawn: options.subSpawn ? {
         ...options.subSpawn,
-        nextSpawnTick: state.tick + Math.max(1, Number(options.subSpawn.intervalSeconds || 0.2) * 20),
+        timer: Number(options.subSpawn.intervalSeconds || 0.2),
       } : null,
     };
     return projectileId;
@@ -9884,11 +10012,16 @@
     emitEvent('ROOM_CLEARED', { roomId });
   }
 
-  function emitProjectileSubSpawn(state, projectile, random) {
+  function emitProjectileSubSpawn(state, projectile, random, fixedDelta) {
     const config = projectile.subSpawn;
-    if (!config || state.tick < Number(config.nextSpawnTick || 0)) return;
-    const intervalTicks = Math.max(1, Number(config.intervalSeconds || 0.2) * 20);
-    config.nextSpawnTick += intervalTicks;
+    if (!config) return;
+    // Read older persisted deadlines once; new projectiles carry the same
+    // remaining-time accumulator as campaign, including fractional intervals.
+    if (!Number.isFinite(config.timer) && Number.isFinite(config.nextSpawnTick)) {
+      config.timer = Math.max(0, (config.nextSpawnTick - state.tick) / 20);
+      delete config.nextSpawnTick;
+    }
+    if (!advanceCampaignProjectileSubSpawn(config, fixedDelta)) return;
     const owner = state.players?.[projectile.ownerId];
     const hostileOwner = projectile.hostile ? state.enemies?.[projectile.ownerId] : null;
     if (!owner && !hostileOwner) return;
@@ -9899,6 +10032,7 @@
           type: descriptor.kind, attackKind: projectile.attackKind, damage: descriptor.damage,
           speed: descriptor.speed, radius: descriptor.radius, life: descriptor.lifeSeconds,
           originX: projectile.x, originY: projectile.y, hitOptions: descriptor.hitOptions,
+          color: descriptor.color, statusEffects: descriptor.statusEffects,
         });
         return;
       }
@@ -9914,11 +10048,33 @@
         originY: projectile.y,
         roomId: projectile.roomId,
         hitOptions: descriptor.hitOptions,
+        color: descriptor.color,
+        statusEffects: descriptor.statusEffects,
       }, descriptor.angle);
     });
   }
 
   function updateProjectiles(state, fixedDelta, emitEvent, random, inputs = {}) {
+    projectilePassStates.add(state);
+    try { updateProjectilePass(state, fixedDelta, emitEvent, random, inputs); }
+    finally { projectilePassStates.delete(state); }
+  }
+
+  function updateProjectilePass(state, fixedDelta, emitEvent, random, inputs) {
+    const staticBlockersByRoom = new Map();
+    const staticBlockers = roomId => {
+      if (!staticBlockersByRoom.has(roomId)) {
+        const room = currentRoom(state, roomId);
+        const rects = getCampaignRoomWallRects(state.floorState, isNetworkRoomLocked(state, roomId) ? {} : room?.doors || {})
+          .map(rect => ({ ...rect, obstacleKind: 'wall' }));
+        (room?.structures || []).forEach(structure => {
+          if (!(Number(structure.w) > 0 && Number(structure.h) > 0)) return;
+          rects.push({ ...getCampaignStructureCollisionRect(structure), obstacleKind: structure.kind });
+        });
+        staticBlockersByRoom.set(roomId, rects);
+      }
+      return staticBlockersByRoom.get(roomId);
+    };
     const completeGhostBallCooldown = owner => {
       const cooldownTicks = Number(owner?.ghostBallCooldownTicks || 0);
       if (cooldownTicks <= 0) return;
@@ -9931,7 +10087,7 @@
       const plan = planCampaignBoomerangReturn(projectile, owner);
       if (!plan) return false;
       Object.assign(projectile, plan);
-      projectile.expiresTick = state.tick + Math.max(1, Math.round(plan.returnLifeSeconds * 20));
+      projectile.expiresTick = firstProjectileStepTick(state) + Math.max(1, Math.round(plan.returnLifeSeconds * 20));
       return true;
     };
     const resolveBoomerangCatch = projectile => {
@@ -10018,22 +10174,53 @@
         color: projectile.enemyBlast?.color || '#9fe8ff', ...blast });
       return true;
     };
+    const applyPlayerSplashDamage = (projectile, x, y, radius, damage) => {
+      if (!(damage > 0)) return;
+      livingEncounterEnemies(state, projectile.roomId).forEach(enemy => {
+        if (Math.hypot(enemy.x - x, enemy.y - y) > radius + Number(enemy.radius || 0)) return;
+        damageEnemy(state, enemy, damage, projectile.ownerId, emitEvent, {
+          projectileId: projectile.id, attackKind: projectile.attackKind, areaHit: true, knockback: 180,
+          angle: Math.atan2(enemy.y - y, enemy.x - x),
+        });
+      });
+      const owner = state.players?.[projectile.ownerId];
+      if (owner) damageRivalsInRadius(state, owner, x, y, radius, damage, emitEvent, projectile.attackKind, []);
+      (currentRoom(state, projectile.roomId)?.destructibles || []).forEach(prop => {
+        if (prop.broken || prop.hidden || Math.hypot(prop.x - x, prop.y - y) > radius + Number(prop.r || 0)) return;
+        damageNetworkDestructible(state, projectile.roomId, prop, damage, emitEvent, random, {
+          projectileId: projectile.id, playerId: projectile.ownerId, attackKind: projectile.attackKind,
+        });
+      });
+    };
+    const detonatePlayerStatusSplash = (projectile, x = projectile.x, y = projectile.y) => {
+      const splash = resolveCampaignPlayerProjectileSplash(projectile);
+      if (!splash) return false;
+      applyPlayerSplashDamage(projectile, x, y, splash.radius, splash.damage);
+      const owner = state.players?.[projectile.ownerId];
+      livingEncounterEnemies(state, projectile.roomId).forEach(enemy => {
+        if (Math.hypot(enemy.x - x, enemy.y - y) > splash.radius + Number(enemy.radius || 0)) return;
+        applyAuthorityAreaStatus(state, enemy, splash.statusKey, splash.statusStacks, splash.statusDuration, owner, emitEvent);
+      });
+      emitEvent('PLAYER_PROJECTILE_SPLASH', {
+        projectileId: projectile.id, playerId: projectile.ownerId, roomId: projectile.roomId, x, y, ...splash,
+      });
+      return true;
+    };
+    const expireProjectile = (projectileId, projectile) => {
+      if (projectile.returning && projectile.returnPhase === 'out') {
+        if (!beginBoomerangReturn(projectile)) delete state.projectiles[projectileId];
+        return;
+      }
+      if (projectile.returning && projectile.returnPhase === 'back') resolveBoomerangCatch(projectile);
+      detonateLoveBomb(projectile);
+      detonateEnemyProjectileBlast(projectile);
+      detonatePlayerStatusSplash(projectile);
+      delete state.projectiles[projectileId];
+    };
     Object.entries(state.projectiles || {}).forEach(([projectileId, projectile]) => {
       if (state.tick >= Number(projectile.expiresTick || 0)) {
-        if (projectile.returning && projectile.returnPhase === 'out') {
-          if (!beginBoomerangReturn(projectile)) {
-            delete state.projectiles[projectileId];
-          }
-          // Campaign turns around after the outgoing frame has ended; it does
-          // not also advance a return frame in that same simulation step.
-          return;
-        } else {
-          if (projectile.returning && projectile.returnPhase === 'back') resolveBoomerangCatch(projectile);
-          detonateLoveBomb(projectile);
-          detonateEnemyProjectileBlast(projectile);
-          delete state.projectiles[projectileId];
-          return;
-        }
+        expireProjectile(projectileId, projectile);
+        return;
       }
       if (projectile.ghostBall) {
         const owner = state.players?.[projectile.ownerId];
@@ -10104,6 +10291,12 @@
         steerCampaignHomingProjectile(projectile, target || null, fixedDelta);
       }
       const previous = advanceCampaignProjectile(projectile, fixedDelta);
+      // Like campaign, resolve lifetime after the final movement frame and
+      // before any collision. An expired shot cannot also land a direct hit.
+      if (state.tick + 1 >= Number(projectile.expiresTick || 0)) {
+        expireProjectile(projectileId, projectile);
+        return;
+      }
       if (projectile.returning && projectile.returnPhase === 'back') {
         const owner = state.players?.[projectile.ownerId];
         if (owner && Math.hypot(owner.x - projectile.x, owner.y - projectile.y) <= Number(owner.radius || CAMPAIGN_PLAYER_RADIUS) + Number(projectile.radius || 8) + 6) {
@@ -10112,36 +10305,29 @@
           return;
         }
       }
-      emitProjectileSubSpawn(state, projectile, random);
-      const wall = Number(state.floorState?.wallThickness || 28);
-      if (projectile.x < wall || projectile.x > Number(state.floorState?.width || 900) - wall
-        || projectile.y < wall || projectile.y > Number(state.floorState?.height || 700) - wall) {
-        const hitX = projectile.x < wall || projectile.x > Number(state.floorState?.width || 900) - wall;
-        const hitY = projectile.y < wall || projectile.y > Number(state.floorState?.height || 700) - wall;
-        if (bounceCampaignProjectile(projectile, { hitX, hitY }, previous)) {
-          emitEvent('PROJECTILE_BOUNCED', { projectileId, roomId: projectile.roomId });
-          return;
-        }
-        detonateLoveBomb(projectile);
-        detonateEnemyProjectileBlast(projectile);
-        delete state.projectiles[projectileId];
-        return;
-      }
+      emitProjectileSubSpawn(state, projectile, random, fixedDelta);
       const room = currentRoom(state, projectile.roomId);
-      const solidStructureHit = findCampaignProjectileObstacleSweepHit(projectile, previous, room?.structures || []);
+      const rects = staticBlockers(projectile.roomId);
+      const staticPointBlocked = (x, y) => rects.some(rect => circleIntersectsRoomObstacle(x, y, Number(projectile.radius || 0), {
+        x: rect.x + rect.w / 2, y: rect.y + rect.h / 2, w: rect.w, h: rect.h,
+      }));
+      let solidStructureHit = findCampaignProjectileStaticSweepHit(projectile, previous, rects);
+      if (!solidStructureHit && staticPointBlocked(projectile.x, projectile.y)) {
+        const hitX = staticPointBlocked(projectile.x, previous.y);
+        const hitY = staticPointBlocked(previous.x, projectile.y);
+        solidStructureHit = { x: projectile.x, y: projectile.y, hitX: hitX && !hitY, hitY: hitY && !hitX };
+      }
       if (solidStructureHit) {
-        const solidStructure = solidStructureHit.obstacle;
-        if (bounceCampaignProjectile(projectile, {
-          hitX: solidStructureHit.hitX,
-          hitY: solidStructureHit.hitY,
-        }, { x: solidStructureHit.x, y: solidStructureHit.y })) {
-          emitEvent('PROJECTILE_BOUNCED', { projectileId, roomId: projectile.roomId, obstacleKind: solidStructure.kind });
+        const obstacleKind = solidStructureHit.obstacle?.obstacleKind || 'wall';
+        if (bounceCampaignProjectile(projectile, solidStructureHit, previous)) {
+          emitEvent('PROJECTILE_BOUNCED', { projectileId, roomId: projectile.roomId, obstacleKind });
           return;
         }
         detonateLoveBomb(projectile, solidStructureHit.x, solidStructureHit.y);
         detonateEnemyProjectileBlast(projectile, solidStructureHit.x, solidStructureHit.y);
+        detonatePlayerStatusSplash(projectile, solidStructureHit.x, solidStructureHit.y);
         delete state.projectiles[projectileId];
-        emitEvent('PROJECTILE_BLOCKED', { projectileId, roomId: projectile.roomId, obstacleKind: solidStructure.kind });
+        emitEvent('PROJECTILE_BLOCKED', { projectileId, roomId: projectile.roomId, obstacleKind });
         return;
       }
       const destructibleHit = findCampaignProjectileObstacleSweepHit(projectile, previous, room?.destructibles || [], {
@@ -10195,6 +10381,7 @@
             });
           });
         }
+        detonatePlayerStatusSplash(projectile);
         return;
       }
       if (projectile.hostile) {
@@ -10284,18 +10471,15 @@
         delete state.projectiles[projectileId];
         return;
       }
+      const impactOptions = resolveCampaignProjectileHitOptions(projectile);
       damageEnemy(state, hitEnemy, projectile.damage, projectile.ownerId, emitEvent, {
         projectileId,
         attackKind: projectile.attackKind,
         // Player shots shove along their travel direction.
         angle: Math.atan2(Number(projectile.vy || 0), Number(projectile.vx || 1)),
         knockback: Number(projectile.knockback || 120),
-        lightning: !!projectile.lightning,
-        rawDamage: !!projectile.nativeEnemyAttack,
-        nativeEnemyAttack: !!projectile.nativeEnemyAttack,
-        canCrit: projectile.nativeEnemyAttack ? false : undefined,
-        ignoreGodMode: !!projectile.ignoreGodMode,
-        drainChanceBonus: projectile.hitOptions?.drainChanceBonus,
+        ...impactOptions,
+        hitOptions: impactOptions,
       });
       const projectileOwner = state.players?.[projectile.ownerId];
       if (!hitEnemy.dead) {
@@ -10303,35 +10487,23 @@
           applyAuthorityStatus(state, hitEnemy, effect.key, effect.stacks, effect.duration, projectile.ownerId);
         });
       }
-      if (!hitEnemy.dead && projectileOwner && !projectile.nativeEnemyAttack) {
-        applyAuthorityOnHitStatusProcs(state, hitEnemy, projectileOwner, projectile.hitOptions || {}, random);
+      if (Number(projectile.fireStacks || 0) > 0) {
+        applyFireStatus(state, hitEnemy, projectile.fireStacks, projectile.fireDuration, projectile.ownerId, emitEvent);
       }
+      if (Number(projectile.splash || 0) > 0 && (!projectile.splashStatusKey || projectile.kind === 'fireball')) {
+        const splashTargets = () => livingEncounterEnemies(state, projectile.roomId).filter(candidate =>
+          Math.hypot(candidate.x - projectile.x, candidate.y - projectile.y) <= Number(projectile.splash) + Number(candidate.radius || 0));
+        applyPlayerSplashDamage(projectile, projectile.x, projectile.y, Number(projectile.splash), Number(projectile.splashDamage || 0));
+        // AoE status applications have their own duration modifier and happen
+        // after the complete damage pass, rather than interleaving per target.
+        const statusKey = String(projectile.splashFireStacks > 0 ? 'fire' : '');
+        if (statusKey) splashTargets().forEach(candidate => applyAuthorityAreaStatus(state, candidate, statusKey,
+          Math.max(1, Number(projectile.splashFireStacks)),
+          Math.max(0.2, Number(projectile.fireDuration || 3)),
+          projectileOwner, emitEvent));
+      }
+      detonatePlayerStatusSplash(projectile);
       detonateEnemyProjectileBlast(projectile);
-      if (Number(projectile.splash || 0) > 0) {
-        livingEncounterEnemies(state, projectile.roomId).forEach(candidate => {
-          if (Math.hypot(candidate.x - projectile.x, candidate.y - projectile.y) > Number(projectile.splash)) return;
-          damageEnemy(state, candidate, projectile.splashDamage, projectile.ownerId, emitEvent, {
-            projectileId,
-            attackKind: projectile.attackKind,
-          });
-          const statusKey = String(projectile.splashStatusKey || '');
-          if (statusKey) {
-            applyAuthorityStatus(
-              state,
-              candidate,
-              statusKey,
-              Math.max(1, Number(projectile.splashStatusStacks || 1)),
-              Math.max(0.2, Number(projectile.splashStatusDuration || 3)),
-              projectile.ownerId,
-            );
-          } else if (Number(projectile.splashFireStacks || 0) > 0 || Number(projectile.fireStacks || 0) > 0) {
-            const directStacks = candidate.id === hitEnemy.id ? Number(projectile.fireStacks || 0) : 0;
-            applyFireStatus(state, candidate, directStacks + Number(projectile.splashFireStacks || 0), projectile.fireDuration, projectile.ownerId);
-          }
-        });
-      } else if (Number(projectile.fireStacks || 0) > 0) {
-        applyFireStatus(state, hitEnemy, projectile.fireStacks, projectile.fireDuration, projectile.ownerId);
-      }
       if (Number(projectile.remainingPierces || 0) > 0) {
         projectile.remainingPierces -= 1;
         projectile.hitEnemyIds = [...hitIds, hitEnemy.id];
@@ -11050,6 +11222,9 @@
         runLoopIndex,
       })
       : state.floorState.layout;
+    if (typeof decorateSharedFloorInterior === 'function') {
+      decorateSharedFloorInterior(layout, { matchSeed: state.matchSeed, geometry: state.floorState });
+    }
     state.floorNumber = nextFloorNumber;
     state.runLoopIndex = runLoopIndex;
     // Campaign increments floorsEntered once per generated floor, including
@@ -11414,7 +11589,7 @@
           damageEnemy(state, target.enemy, damage, ally.ownerId, emitEvent, {
             attackKind: moveKey, canCrit: true, angle: Math.atan2(Number(target.enemy.y) - Number(ally.y), Number(target.enemy.x) - Number(ally.x)), knockback: 80,
           });
-          if (!target.enemy.dead && ally.fireBug) applyAuthorityStatus(state, target.enemy, 'fire', 1, 3.5, ally.ownerId);
+          if (!target.enemy.dead && ally.fireBug) applyFireStatus(state, target.enemy, 1, 3.5, ally.ownerId, emitEvent);
           ally.moveCooldowns[moveKey] = Math.max(10, Math.ceil(Number(moveStats.cooldown || 3) * (gifted ? 20 : 23))) / 20;
           emitEvent('ALLY_MOVE_USED', { allyId: ally.id, playerId: ally.ownerId, roomId: ally.roomId, moveKey, targetId: target.enemy.id });
           return;
@@ -11425,7 +11600,7 @@
           attackKind: `ally_${ally.archetypeKey}_basic`, canCrit: true,
           angle: Math.atan2(Number(target.enemy.y) - Number(ally.y), Number(target.enemy.x) - Number(ally.x)), knockback: 55,
         });
-        if (!target.enemy.dead && ally.fireBug) applyAuthorityStatus(state, target.enemy, 'fire', 1, 3.5, ally.ownerId);
+        if (!target.enemy.dead && ally.fireBug) applyFireStatus(state, target.enemy, 1, 3.5, ally.ownerId, emitEvent);
         ally.attackCooldown = Math.max(0.1, Number(ally.attackInterval || 0.7));
         emitEvent('ALLY_ATTACKED', { allyId: ally.id, playerId: ally.ownerId, roomId: ally.roomId, targetId: target.enemy.id });
       }

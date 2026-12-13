@@ -283,8 +283,19 @@
     return room;
   }
 
+  function decorateSharedFloorInterior(layout, options = {}) {
+    (layout?.rooms || []).forEach(room => decorateSharedRoomInterior(room, {
+      ...options,
+      floorSeed: layout.floorSeed,
+      floorNumber: layout.floorNumber,
+      generationVersion: layout.generationVersion,
+      contentVersion: layout.contentVersion,
+    }));
+    return layout;
+  }
+
   return {
-    decorateSharedRoomInterior, createRoomInteriorContext: createContext,
+    decorateSharedRoomInterior, decorateSharedFloorInterior, createRoomInteriorContext: createContext,
     circleIntersectsRoomObstacle, getRoomObstacles, resolveRoomObstacleMovement, moveCampaignCircle,
     getCampaignStructureCollisionRect: structureRect, getCampaignRoomWallRects,
     getCampaignRoomMoveBounds, getCampaignRoomExitDirection,

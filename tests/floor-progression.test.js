@@ -85,6 +85,22 @@ describe('floor progression, run end, and revive', () => {
     expect(a.state.floorState.layout.rooms.length).toBe(b.state.floorState.layout.rooms.length);
   });
 
+  test.each([
+    { from: 1, steps: 1, options: {}, floor: 2 },
+    { from: 2, steps: 3, options: {}, floor: 5 },
+    { from: MAX_FLOOR, steps: 0, options: { targetFloor: 1, runLoopIndex: 1 }, floor: 1 },
+  ])('floor transition $from → $floor retains the canonical authored interiors', ({ from, steps, options, floor }) => {
+    const { state } = progressionHarness({ floorNumber: from });
+    advanceToNextFloor(state, () => {}, steps, options);
+    const expected = createNetworkFloorState({
+      matchSeed: state.matchSeed, floorSeed: state.floorSeed, floorNumber: floor,
+      generationVersion: state.generationVersion, contentVersion: state.contentVersion,
+      runLoopIndex: state.runLoopIndex,
+    });
+    expect(expected.layout.rooms.some(room => room.destructibles?.length > 0)).toBe(true);
+    expect(state.floorState.layout.rooms).toEqual(expected.layout.rooms);
+  });
+
   test('counts generated floors rather than numeric distance across skips and loops', () => {
     const skipped = progressionHarness({ floorNumber: 2, floorsEntered: 2 });
     advanceToNextFloor(skipped.state, () => {}, 3);

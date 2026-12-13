@@ -22,7 +22,7 @@ describe('network multiplayer game view', () => {
   });
 
   test('uses a floor-renderer compatibility identity so stale movement clients cannot join', () => {
-    expect(LOCAL_BUILD_VERSION).toBe('1.0.0-campaign-parity-v47');
+    expect(LOCAL_BUILD_VERSION).toBe('1.0.0-campaign-parity-v49');
     expect(LOCAL_CONTENT_HASH).toBe('shared-neo-campaign-parity-v30');
   });
 
@@ -52,6 +52,21 @@ describe('network multiplayer game view', () => {
     const movement = normalizeMovement(1, 1);
     expect(Math.hypot(movement.moveX, movement.moveY)).toBeCloseTo(1);
     expect(normalizeMovement(0.5, 0)).toEqual({ moveX: 0.5, moveY: 0 });
+  });
+
+  test.each([0, 14])('renders a %i-damage authoritative status splash at its impact point', damage => {
+    const neo = { spawnAoeShockwave: jest.fn(), ringBurst: jest.fn() };
+    const view = new NetworkGameView({ session: { playerId: 'p1' }, neo });
+    view.currentSample = { state: { players: { p1: { id: 'p1', roomId: 'r1' } }, floorState: { currentRoomId: 'r1' } } };
+    const event = { eventId: 'cold-burst', eventType: 'PLAYER_PROJECTILE_SPLASH', tick: 4,
+      data: { playerId: 'p1', roomId: 'r1', x: 36, y: 350, radius: 48, damage, color: '#9fe8ff' } };
+    view._consumeGameplayEvents([event]);
+    view._consumeGameplayEvents([event]);
+    expect(neo.ringBurst).toHaveBeenCalledTimes(1);
+    expect(neo.ringBurst).toHaveBeenCalledWith(36, 350, 48, '#9fe8ff', 0.4);
+    expect(neo.spawnAoeShockwave).toHaveBeenCalledTimes(damage > 0 ? 1 : 0);
+    view._consumeGameplayEvents([{ ...event, eventId: 'other-room', data: { ...event.data, roomId: 'r2' } }]);
+    expect(neo.ringBurst).toHaveBeenCalledTimes(1);
   });
 
   test.each([
@@ -2520,6 +2535,28 @@ describe('network multiplayer game view', () => {
 });
 
 describe('authority healing and health-cost feedback', () => {
+  test('reaction feedback is consumed once without ordinary hit trauma or siphon popups', () => {
+    const neo = { spawnDamagePopup: jest.fn(), spawnHealPopup: jest.fn(), spawnParticle: jest.fn(),
+      spawnAoeShockwave: jest.fn(), ringBurst: jest.fn(), addTrauma: jest.fn(), addHitstop: jest.fn() };
+    const view = new NetworkGameView({ session: { playerId: 'p1' }, neo });
+    view.currentSample = { state: { enemies: { e1: { id: 'e1', x: 80, y: 30, radius: 12, maxHealth: 10, roomId: 'r1' } },
+      players: { p1: { id: 'p1', x: 20, y: 30, hp: 50, roomId: 'r1' } } } };
+    view.camera = { roomId: 'r1' };
+    const events = [
+      { eventId: 'direct', eventType: 'ENEMY_HIT', data: { enemyId: 'e1', damage: 40, reaction: true, label: 'TOXIC', color: '#aaff67' } },
+      { eventId: 'splash', eventType: 'STATUS_REACTION', data: { enemyId: 'e1', kind: 'toxic_burst', x: 80, y: 30, radius: 46, color: '#aaff67' } },
+      { eventId: 'spread', eventType: 'STATUS_REACTION', data: { enemyId: 'e1', kind: 'spread', x: 80, y: 30, radius: 12 } },
+      { eventId: 'siphon', eventType: 'PLAYER_HEALED', data: { playerId: 'p1', healedAmount: 1.3, showHealPopup: false } },
+    ];
+    view._consumeGameplayEvents(events); view._consumeGameplayEvents(events);
+    expect(neo.spawnDamagePopup).toHaveBeenCalledTimes(1);
+    expect(neo.spawnAoeShockwave).toHaveBeenCalledWith(80, 30, 46, '#aaff67', 'explosion');
+    expect(neo.spawnParticle).toHaveBeenCalledWith(expect.objectContaining({ text: 'SPREAD' }));
+    expect(neo.spawnHealPopup).not.toHaveBeenCalled();
+    expect(neo.addTrauma).not.toHaveBeenCalled();
+    expect(neo.addHitstop).not.toHaveBeenCalled();
+  });
+
   test('status ticks use campaign feedback without ordinary impact trauma and enemy drain healing is visible', () => {
     const neo = { spawnDamagePopup: jest.fn(), spawnHealPopup: jest.fn(), spawnParticle: jest.fn(),
       spawnBleedSpray: jest.fn(), ringBurst: jest.fn(), addTrauma: jest.fn(), addHitstop: jest.fn(),

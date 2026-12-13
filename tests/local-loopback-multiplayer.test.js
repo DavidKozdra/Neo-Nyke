@@ -190,6 +190,31 @@ describe('LocalLoopbackTransport', () => {
     expect(received).toEqual([2]);
     expect(network.getMetrics()).toEqual(expect.objectContaining({ superseded: 1, delivered: 1 }));
   });
+
+  test.each([
+    { bytesPerSecond: 1_000, latencyMs: 0, advanceMs: 100 },
+    { bytesPerSecond: 100_000, latencyMs: 200, advanceMs: 50 },
+  ])('keeps a snapshot that has started transmission ($bytesPerSecond B/s, $latencyMs ms latency)', async options => {
+    const clock = new VirtualNetworkClock();
+    const network = new LocalLoopbackNetwork({ ...options, clock });
+    const host = transport(network, 'host', 'Host');
+    const client = transport(network, 'client', 'Client');
+    await host.createSession({ sessionId: 'INFLIGHT' });
+    await client.joinSession('INFLIGHT');
+    const received = [];
+    host.onMessage((_peerId, message) => received.push({ sequence: message.sequence, at: clock.now() }));
+    const first = { sequence: 1, payload: 'x'.repeat(900) };
+    const second = { sequence: 2, payload: 'x'.repeat(900) };
+    const delivery = { reliability: 'unreliable', channel: 'snapshot', replaceable: true };
+    client.send('host', first, delivery);
+    clock.advanceBy(options.advanceMs);
+    client.send('host', second, delivery);
+    clock.runAll();
+
+    expect(received.map(entry => entry.sequence)).toEqual([1, 2]);
+    expect(received[0].at).toBeCloseTo(Buffer.byteLength(JSON.stringify(first)) / options.bytesPerSecond * 1000 + options.latencyMs);
+    expect(network.getMetrics()).toEqual(expect.objectContaining({ superseded: 0, delivered: 2 }));
+  });
 });
 
 describe('protocol-driven local multiplayer session', () => {
@@ -1532,14 +1557,14 @@ describe('protocol-driven local multiplayer session', () => {
     expect(clientA.runEnd).toBeNull();
   });
 
-  test('rejects a client from before status drain and complete Grave Zone outcomes', async () => {
-    expect(LOCAL_BUILD_VERSION).toBe('1.0.0-campaign-parity-v47');
+  test('rejects a client from before status reactions and on-hit proc ordering', async () => {
+    expect(LOCAL_BUILD_VERSION).toBe('1.0.0-campaign-parity-v49');
     const clock = new VirtualNetworkClock();
     const network = new LocalLoopbackNetwork({ clock });
     const authority = new LocalMultiplayerAuthority({ transport: transport(network, 'authority', 'Authority') });
     const client = new LocalMultiplayerClient({
       transport: transport(network, 'old-client', 'Old Client'),
-      buildVersion: '1.0.0-campaign-parity-v46',
+      buildVersion: '1.0.0-campaign-parity-v48',
     });
     await authority.start();
     await client.connect('neo-local-room');
@@ -1556,7 +1581,7 @@ describe('protocol-driven local multiplayer session', () => {
     const network = new LocalLoopbackNetwork({ clock });
     const authority = new LocalMultiplayerAuthority({
       transport: transport(network, 'old-authority', 'Old Authority'),
-      buildVersion: '1.0.0-campaign-parity-v46',
+      buildVersion: '1.0.0-campaign-parity-v48',
     });
     const client = new LocalMultiplayerClient({
       transport: transport(network, 'current-client', 'Current Client'),

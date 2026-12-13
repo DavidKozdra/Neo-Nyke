@@ -1503,9 +1503,10 @@
 
   function getProjectileSpeedMultiplier(props, enemyProjectile, itemStats) {
     const difficultyKey = Neo.selectedDifficulty;
-    const legacyPlayerMultiplier = difficultyKey === 'easy' ? 0.8 : difficultyKey === 'hard' ? 1.2 : 1;
     const itemMultiplier = Math.max(0.1, Number(itemStats.projectileSpeedMultiplier || 1));
-    if (!enemyProjectile && !props.nativeEnemyAttack) return itemMultiplier * legacyPlayerMultiplier;
+    if (!enemyProjectile && !props.nativeEnemyAttack) {
+      return itemMultiplier * globalThis.NeoNyke.simulation.getCampaignPlayerProjectileDifficultyMultiplier(difficultyKey);
+    }
 
     const difficulty = Neo.getDifficultyDef?.() || {};
     const bossProjectile = props.bossProjectile === true || Neo.isBossType?.(props.owner?.type);
@@ -1523,15 +1524,7 @@
     const enemyProjectile = !!(props.enemy ?? false);
     const itemStats = enemyProjectile || props.nativeEnemyAttack ? {} : (Neo.getItemStats?.() || {});
     const projectileSpeedMultiplier = getProjectileSpeedMultiplier(props, enemyProjectile, itemStats);
-    const legacyDifficultyMultiplier = Neo.selectedDifficulty === 'easy' ? 0.8 : Neo.selectedDifficulty === 'hard' ? 1.2 : 1;
-    const projectileHomingStrength = Math.max(0, Number(itemStats.projectileHomingStrength || 0)) * legacyDifficultyMultiplier;
-    const homingScalar = 1 + projectileHomingStrength;
-    const hasExplicitHoming = Object.prototype.hasOwnProperty.call(props, 'homing');
-    const hasExplicitHomingTarget = Object.prototype.hasOwnProperty.call(props, 'homingTarget');
-    const hasExplicitHomingSpeed = Object.prototype.hasOwnProperty.call(props, 'homingSpeed');
-    const hasExplicitHomingAccel = Object.prototype.hasOwnProperty.call(props, 'homingAccel');
-    const hasExplicitHomingTurnRate = Object.prototype.hasOwnProperty.call(props, 'homingTurnRate');
-    const hasExplicitHomingRadius = Object.prototype.hasOwnProperty.call(props, 'homingRadius');
+    const legacyDifficultyMultiplier = globalThis.NeoNyke.simulation.getCampaignPlayerProjectileDifficultyMultiplier(Neo.selectedDifficulty);
     p.x = props.x;
     p.y = props.y;
     p.vx = Number(props.vx || 0) * projectileSpeedMultiplier;
@@ -1546,6 +1539,12 @@
     p.color = props.color ?? null;
     p.enemy = enemyProjectile;
     p.nativeEnemyAttack = !!props.nativeEnemyAttack;
+    p.lightning = !!props.lightning;
+    p.ignoreGodMode = !!props.ignoreGodMode;
+    p.boomerang = !!props.boomerang;
+    p.boomerangPhase = p.boomerang ? (props.boomerangPhase || 'out') : '';
+    p.boomerangHitSet = null;
+    p.boomerangCaught = false;
     p.animSeed = Number.isFinite(props.animSeed) ? Number(props.animSeed) : Math.random() * Math.PI * 2;
     p.knockback = props.knockback ?? (props.nativeEnemyAttack ? 120 : 0);
     p.pierceCount = Math.max(0, Math.floor(Number(props.pierceCount ?? 0) + (!enemyProjectile ? Number(itemStats.projectilePierceBonus || 0) : 0)));
@@ -1561,29 +1560,10 @@
     p.splashStatusKey = props.splashStatusKey ?? null;
     p.splashStatusStacks = Math.max(0, Number(props.splashStatusStacks || 0));
     p.splashStatusDuration = Math.max(0, Number(props.splashStatusDuration || 0));
-    const baseProjectileSpeed = Math.hypot(p.vx, p.vy) || 180;
-    const grantedHoming = !enemyProjectile && projectileHomingStrength > 0 && !hasExplicitHoming;
-    p.homing = hasExplicitHoming ? !!props.homing : grantedHoming;
-    p.homingTarget = hasExplicitHomingTarget ? props.homingTarget : (p.homing && !enemyProjectile ? 'enemy' : null);
-    if (p.homing) {
-      p.homingSpeed = hasExplicitHomingSpeed
-        ? Number(props.homingSpeed ?? 0) * projectileSpeedMultiplier * homingScalar
-        : baseProjectileSpeed;
-      p.homingAccel = hasExplicitHomingAccel
-        ? Number(props.homingAccel ?? 0) * homingScalar
-        : (grantedHoming ? 1.2 + projectileHomingStrength * 6 : 0);
-      p.homingTurnRate = hasExplicitHomingTurnRate
-        ? Number(props.homingTurnRate ?? 0) * homingScalar
-        : (grantedHoming ? 0.75 + projectileHomingStrength * 3.5 : 0);
-      p.homingRadius = hasExplicitHomingRadius
-        ? Number(props.homingRadius ?? 0) * homingScalar
-        : (grantedHoming ? 220 + projectileHomingStrength * 1400 : 0);
-    } else {
-      p.homingSpeed = 0;
-      p.homingAccel = 0;
-      p.homingTurnRate = 0;
-      p.homingRadius = 0;
-    }
+    Object.assign(p, globalThis.NeoNyke.simulation.resolveCampaignProjectileHoming(props, {
+      enemy: enemyProjectile, itemStats, speedMultiplier: projectileSpeedMultiplier,
+      homingStrengthMultiplier: legacyDifficultyMultiplier, speed: Math.hypot(p.vx, p.vy),
+    }));
     p.homingPath = null;
     p.homingPathTimer = 0;
     p.homingPathRefreshInterval = Math.max(0.08, Number(props.homingPathRefreshInterval || 0.16));
@@ -1620,15 +1600,10 @@
       Neo.player.heartOceanProjectileCount = Math.max(0, Number(Neo.player.heartOceanProjectileCount || 0)) + 1;
       if (Neo.player.heartOceanProjectileCount >= requiredProjectiles) {
         Neo.player.heartOceanProjectileCount = 0;
-        const speed = Math.hypot(Number(props.vx || 0), Number(props.vy || 0));
-        const baseAngle = speed > 0 ? Math.atan2(Number(props.vy || 0), Number(props.vx || 0)) : 0;
-        const echoAngle = baseAngle + (Neo.nextRandom?.('encounter') < 0.5 ? -0.12 : 0.12);
+        const echo = globalThis.NeoNyke.simulation.planCampaignProjectileEcho(props, () => Neo.nextRandom('encounter'));
         spawnProjectile({
           ...props,
-          x: Number(props.x || 0) + Math.cos(echoAngle) * 5,
-          y: Number(props.y || 0) + Math.sin(echoAngle) * 5,
-          vx: Math.cos(echoAngle) * speed,
-          vy: Math.sin(echoAngle) * speed,
+          x: echo.x, y: echo.y, vx: echo.vx, vy: echo.vy,
           heartOceanEcho: true,
           source: props.source || 'heart_of_the_ocean',
         });
@@ -1711,26 +1686,9 @@
   }
 
   function findProjectileSweepBlockHit(projectile, prevX, prevY) {
-    const dx = projectile.x - prevX;
-    const dy = projectile.y - prevY;
-    const distance = Math.hypot(dx, dy);
-    if (distance <= 0.001) return null;
-    const dirX = dx / distance;
-    const dirY = dy / distance;
-    const radius = Math.max(0, Number(projectile.r || 0));
-    let closest = null;
-    getProjectileBlockerRects(projectile).forEach(rect => {
-      const expanded = {
-        x: rect.x - radius,
-        y: rect.y - radius,
-        w: rect.w + radius * 2,
-        h: rect.h + radius * 2,
-      };
-      const hit = Neo.rayRectHit(prevX, prevY, dirX, dirY, expanded, distance);
-      if (!hit) return;
-      if (!closest || hit.distance < closest.distance) closest = hit;
-    });
-    return closest;
+    return globalThis.NeoNyke.simulation.findCampaignProjectileStaticSweepHit(
+      projectile, { x: prevX, y: prevY }, getProjectileBlockerRects(projectile),
+    );
   }
 
   function tryBounceProjectileAtSweepHit(projectile, sweepHit) {
@@ -2009,9 +1967,7 @@
   // giving disks a spreading, chaotic spray as they fly.
   function emitProjectileSubSpawn(projectile, dt) {
     const cfg = projectile.subSpawn;
-    cfg.timer -= dt;
-    if (cfg.timer > 0) return;
-    cfg.timer += cfg.interval || 0.2;
+    if (!globalThis.NeoNyke.simulation.advanceCampaignProjectileSubSpawn(cfg, dt)) return;
     const descriptors = globalThis.NeoNyke.simulation.createCampaignSubSpawnDescriptors(
       projectile,
       cfg,
@@ -2042,21 +1998,19 @@
   // homing phase. Re-aims toward the player and refreshes life so it can make it back.
   function startBoomerangReturn(projectile) {
     if (!projectile) return;
-    projectile.boomerangPhase = 'back';
-    projectile.homing = true;
-    projectile.homingTarget = 'player';
-    projectile.life = 4;
+    const plan = globalThis.NeoNyke.simulation.planCampaignBoomerangReturn(projectile, Neo.player);
+    if (!plan) return;
+    projectile.boomerangPhase = plan.returnPhase;
+    projectile.homing = plan.homing;
+    projectile.homingTarget = plan.homingTarget;
+    projectile.life = plan.returnLifeSeconds;
+    projectile.vx = plan.vx;
+    projectile.vy = plan.vy;
     if (projectile.lightning) {
       Neo.ringBurst?.(projectile.x, projectile.y, 38, '#a9d8ff', 0.35);
       for (let bolt = 0; bolt < 7; bolt += 1) {
         Neo.spawnParticle?.({ x: projectile.x + Neo.rand(-18, 18), y: projectile.y + Neo.rand(-18, 18), life: 0.24, c: '#c8e8ff', size: 3 });
       }
-    }
-    if (Neo.player) {
-      const angle = Math.atan2(Neo.player.y - projectile.y, Neo.player.x - projectile.x);
-      const speed = Math.hypot(Number(projectile.vx || 0), Number(projectile.vy || 0)) || 700;
-      projectile.vx = Math.cos(angle) * speed;
-      projectile.vy = Math.sin(angle) * speed;
     }
     spawnProjectileImpact(projectile, projectile.x, projectile.y);
   }
@@ -2092,20 +2046,20 @@
   }
 
   function detonatePlayerStatusSplash(projectile, x, y) {
-    if (projectile?.enemy || !projectile?.splashStatusKey || !(Number(projectile.splash || 0) > 0)) return false;
-    const radius = Number(projectile.splash);
-    const damage = Math.max(0, Number(projectile.splashDamage || 0));
-    if (damage > 0) blastRadius(x, y, radius, damage, projectile.color || '#9fe8ff');
+    const splash = globalThis.NeoNyke.simulation.resolveCampaignPlayerProjectileSplash(projectile);
+    if (!splash) return false;
+    const { radius, damage, color } = splash;
+    if (damage > 0) blastRadius(x, y, radius, damage, color);
     Neo.applyStatusInRadius?.(
       x,
       y,
       radius,
-      projectile.splashStatusKey,
-      Number(projectile.splashStatusStacks || 1),
-      Number(projectile.splashStatusDuration || 3),
+      splash.statusKey,
+      splash.statusStacks,
+      splash.statusDuration,
       null,
     );
-    Neo.ringBurst?.(x, y, radius, projectile.color || '#9fe8ff', 0.4);
+    Neo.ringBurst?.(x, y, radius, color, 0.4);
     return true;
   }
 
@@ -2115,7 +2069,10 @@
     for (let index = Neo.projectiles.length - 1; index >= 0; index -= 1) {
       const projectile = Neo.projectiles[index];
       if (!projectile) { removeProjectileAt(index, false); continue; }
-      projectile.life -= dt;
+      // Decimal lifetimes such as 0.6 seconds must end on their twelfth 20 Hz
+      // frame; floating-point residue must not grant another damaging frame.
+      projectile.life = Math.max(0, projectile.life - dt);
+      if (projectile.life < 1e-9) projectile.life = 0;
       if (projectile.homing) {
         const target = getProjectileHomingTarget(projectile, dt);
         let aimPoint = null;
@@ -2231,7 +2188,7 @@
         if (target) {
           if (!projectile.boomerang) (projectile.hitEntityIds ||= []).push(target.id ?? target);
           const hitAngle = Math.atan2(projectile.vy, projectile.vx);
-          const hitOptions = { ...(projectile.hitOptions || {}) };
+          const hitOptions = globalThis.NeoNyke.simulation.resolveCampaignProjectileHitOptions(projectile);
           hitOptions.attacker = projectile.owner || Neo.player;
           if (Neo.player?.character === 'mooggy' && Neo.getStatusStacks?.(target, 'bleed') > 0) {
             hitOptions.critBonus = Number(hitOptions.critBonus || 0) + 0.18;

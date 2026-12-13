@@ -4,16 +4,17 @@
 // Sustained real combat on a fixed-rate virtual link. Unlike the CPU/traffic
 // profiler, never drain the network between simulation ticks: events, snapshots
 // and ACKs must compete for the configured capacity throughout the fight.
-const { createRoom, prepareCombatWorkload, prepareBeamWorkload, prepareZoneWorkload, sendRoomInputs, verifyRoom, percentile } = require('./profile-multiplayer-bottlenecks');
+const { createRoom, prepareCombatWorkload, prepareBeamWorkload, prepareZoneWorkload, prepareStatusWorkload, sendRoomInputs, verifyRoom, percentile } = require('./profile-multiplayer-bottlenecks');
 
 function summary(values) {
   return { count: values.length, p95: Number(percentile(values, 0.95).toFixed(1)),
     max: Number((values.length ? Math.max(...values) : 0).toFixed(1)) };
 }
 
-async function runCombatLink({ bytesPerSecond, ticks = 600, beams = false, zones = false }) {
+async function runCombatLink({ bytesPerSecond, ticks = 600, beams = false, zones = false, statuses = false }) {
   const room = await createRoom(0, 4, { bytesPerSecond });
-  if (zones) prepareZoneWorkload(room);
+  if (statuses) prepareStatusWorkload(room);
+  else if (zones) prepareZoneWorkload(room);
   else if (beams) prepareBeamWorkload(room);
   else prepareCombatWorkload(room);
   room.authority.sendFullCorrection();
@@ -62,11 +63,13 @@ async function runCombatLink({ bytesPerSecond, ticks = 600, beams = false, zones
   verifyRoom(room, firstTick + ticks);
   const eventsComplete = receivedEvents.every(events => [...expectedEvents].every(([id, data]) => events.get(id) === data));
   const slo = {
-    exercisedCombat: zones ? room.combat.zoneCasts >= ticks / 100 && room.combat.zoneHits >= ticks && room.combat.zoneHeals >= ticks / 5
+    exercisedCombat: statuses ? room.combat.attacks >= ticks / 10 && room.combat.reactions >= ticks / 2 && room.combat.spreads >= ticks / 10 && room.combat.statusHits >= ticks
+      : zones ? room.combat.zoneCasts >= ticks / 100 && room.combat.zoneHits >= ticks && room.combat.zoneHeals >= ticks / 5
       : beams ? room.combat.beamCasts >= ticks / 20 && room.combat.beamHits >= ticks / 2 : room.combat.attacks >= ticks / 2,
-    everyPeerReceivesUpdates: results.every(peer => peer.snapshotAgeMs.count >= seconds * 2),
+    everyPeerReceivesAtLeast4UpdatesPerSecond: results.every(peer => peer.snapshotAgeMs.count >= seconds * 4),
     snapshotAgeP95Under350Ms: results.every(peer => peer.snapshotAgeMs.p95 < 350),
-    snapshotGapMaxUnder1000Ms: results.every(peer => peer.snapshotGapMs.max < 1000),
+    snapshotGapP95Under350Ms: results.every(peer => peer.snapshotGapMs.p95 < 350),
+    snapshotGapMaxUnder750Ms: results.every(peer => peer.snapshotGapMs.max < 750),
     backlogUnder500Ms: queueDelayMs < 500,
     finalTickLagUnder20: results.every(peer => peer.finalTickLag < 20),
     allPublicEventsPreserved: eventsComplete,
@@ -74,6 +77,7 @@ async function runCombatLink({ bytesPerSecond, ticks = 600, beams = false, zones
     converged: true,
   };
   return { bytesPerSecond, players: 4, seconds, acceptedAttacks: room.combat.attacks,
+    ...(statuses ? { reactions: room.combat.reactions, spreads: room.combat.spreads, statusHits: room.combat.statusHits } : {}),
     ...(beams ? { acceptedBeamCasts: room.combat.beamCasts, beamHits: room.combat.beamHits } : {}),
     ...(zones ? { acceptedZoneCasts: room.combat.zoneCasts, zoneHits: room.combat.zoneHits, zoneHeals: room.combat.zoneHeals } : {}),
     publicEvents: expectedEvents.size, queueDelayMs: Number(queueDelayMs.toFixed(1)), peers: results, slo };
@@ -83,8 +87,9 @@ async function main() {
   const scenarios = [];
   const beams = process.argv.includes('--beams');
   const zones = process.argv.includes('--zones');
-  for (const bytesPerSecond of [125_000, 31_250]) scenarios.push(await runCombatLink({ bytesPerSecond, beams, zones }));
-  console.log(JSON.stringify({ workload: `24 live enemies, four ${zones ? 'overlapping-healing-zone' : beams ? 'held-beam' : 'P90'} players, 110ms RTT, 40ms jitter range, 3% unreliable loss`, scenarios }, null, 2));
+  const statuses = process.argv.includes('--statuses');
+  for (const bytesPerSecond of [125_000, 31_250]) scenarios.push(await runCombatLink({ bytesPerSecond, beams, zones, statuses }));
+  console.log(JSON.stringify({ workload: `24 live enemies, four ${statuses ? 'status-reaction' : zones ? 'overlapping-healing-zone' : beams ? 'held-beam' : 'P90'} players, 110ms RTT, 40ms jitter range, 3% unreliable loss`, scenarios }, null, 2));
   if (process.argv.includes('--enforce') && scenarios.some(scenario => Object.values(scenario.slo).includes(false))) process.exitCode = 1;
 }
 

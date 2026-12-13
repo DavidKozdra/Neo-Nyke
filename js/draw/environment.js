@@ -362,8 +362,9 @@
 
   function drawEnvironmentTile(tileKey, x, y, w = Neo.ENV_TILE_SIZE, h = Neo.ENV_TILE_SIZE, options = {}) {
     const target = options.ctx || Neo.ctx;
-    const frame = Neo.ENV_TILE_ATLAS.frames[tileKey];
-    if (!frame) {
+    const atlas = Neo.ENV_TILE_ATLAS;
+    const frame = atlas?.frames?.[tileKey];
+    if (!frame || !atlas.canvas) {
       target.fillStyle = options.fallback || '#30342f';
       target.fillRect(x, y, w, h);
       return;
@@ -372,7 +373,7 @@
     target.globalAlpha = options.alpha ?? 1;
     target.imageSmoothingEnabled = false;
     target.drawImage(
-      Neo.ENV_TILE_ATLAS.canvas,
+      atlas.canvas,
       frame.x,
       frame.y,
       frame.w,
@@ -891,9 +892,11 @@
       return;
     }
     const cacheKey = getEnvironmentBackgroundCacheKey();
-    if (!Neo.environmentBackgroundCache.canvas || Neo.environmentBackgroundCache.key !== cacheKey) {
+    if (!Neo.environmentBackgroundCache.canvas || Neo.environmentBackgroundCache.key !== cacheKey
+      || Neo.environmentBackgroundCache.atlas !== Neo.ENV_TILE_ATLAS) {
       Neo.environmentBackgroundCache = {
         key: cacheKey,
+        atlas: Neo.ENV_TILE_ATLAS,
         canvas: buildEnvironmentBackground(theme),
       };
     }

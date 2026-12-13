@@ -1,11 +1,12 @@
 (function initializeSharedProjectileSystem(root, factory) {
   const motionApi = typeof require === 'function' ? require('koz-engine-lib/Combat/projectileMotion.js') : root.KozEngine?.Combat?.projectileMotion;
-  const api = factory(motionApi || {});
+  const beamApi = typeof require === 'function' ? require('./SharedBeamPathSystem.js') : (root.NeoNyke?.simulation || {});
+  const api = factory(motionApi || {}, beamApi);
   const namespace = root.NeoNyke = root.NeoNyke || {};
   namespace.simulation = namespace.simulation || {};
   Object.assign(namespace.simulation, api);
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function createSharedProjectileApi(motionApi) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function createSharedProjectileApi(motionApi, beamApi) {
   'use strict';
 
   const deterministicRandom = () => 0.5;
@@ -42,11 +43,48 @@
       ? base * Number(itemStats.rockDamageMultiplier) : base;
   }
 
+  function getCampaignPlayerProjectileDifficultyMultiplier(key) {
+    return key === 'easy' ? 0.8 : key === 'hard' ? 1.2 : 1;
+  }
+
+  function resolveCampaignProjectileHoming(definition = {}, options = {}) {
+    const enemy = options.enemy === true;
+    const strength = enemy ? 0 : Math.max(0, Number(options.itemStats?.projectileHomingStrength || 0))
+      * Number(options.homingStrengthMultiplier ?? 1);
+    const has = key => Object.prototype.hasOwnProperty.call(definition, key);
+    const explicit = options.hasExplicitHoming ?? has('homing');
+    const granted = !enemy && strength > 0 && !explicit;
+    const homing = explicit ? !!definition.homing : granted;
+    const scalar = 1 + strength;
+    return {
+      homing,
+      homingTarget: has('homingTarget') ? definition.homingTarget : homing && !enemy ? 'enemy' : null,
+      homingSpeed: !homing ? 0 : has('homingSpeed')
+        ? Number(definition.homingSpeed ?? 0) * Number(options.speedMultiplier ?? 1) * scalar : Number(options.speed || 180),
+      homingAccel: !homing ? 0 : has('homingAccel')
+        ? Number(definition.homingAccel ?? 0) * scalar : granted ? 1.2 + strength * 6 : 0,
+      homingTurnRate: !homing ? 0 : has('homingTurnRate')
+        ? Number(definition.homingTurnRate ?? 0) * scalar : granted ? 0.75 + strength * 3.5 : 0,
+      homingRadius: !homing ? 0 : has('homingRadius')
+        ? Number(definition.homingRadius ?? 0) * scalar : granted ? 220 + strength * 1400 : 0,
+    };
+  }
+
+  function planCampaignProjectileEcho(projectile, random = deterministicRandom) {
+    const speed = Math.hypot(Number(projectile.vx || 0), Number(projectile.vy || 0));
+    const baseAngle = speed > 0 ? Math.atan2(Number(projectile.vy || 0), Number(projectile.vx || 0)) : 0;
+    const angle = baseAngle + (Number(random()) < 0.5 ? -0.12 : 0.12);
+    return { angle, x: Number(projectile.x || 0) + Math.cos(angle) * 5,
+      y: Number(projectile.y || 0) + Math.sin(angle) * 5,
+      vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed };
+  }
+
   function configureCampaignProjectile(projectile, options = {}) {
     if (!projectile || typeof projectile !== 'object') return projectile;
     const enemy = options.enemy === true;
     const difficultySpeed = Math.max(0.1, Number(options.difficultySpeedMultiplier || 1));
     const modifiers = enemy ? getCampaignProjectileItemModifiers() : getCampaignProjectileItemModifiers(options.itemStats, options.random);
+    const homingDefinition = options.homingDefinition || { ...projectile };
     if (projectile.damage != null) projectile.damage = getCampaignProjectileDamage(projectile.damage,
       projectile.kind || projectile.type, options.itemStats, enemy);
     const speedMultiplier = difficultySpeed * modifiers.speedMultiplier;
@@ -56,15 +94,11 @@
     if (Number.isFinite(Number(projectile.lifeTicks))) projectile.lifeTicks *= modifiers.lifeMultiplier;
     projectile.remainingPierces = Math.max(0, Math.floor(Number(projectile.remainingPierces || 0) + modifiers.pierceBonus));
     projectile.pierceCount = Math.max(0, Math.floor(Number(projectile.pierceCount || 0) + modifiers.pierceBonus));
-    if (!enemy && modifiers.homingStrength > 0 && options.hasExplicitHoming !== true) {
-      const speed = Math.hypot(projectile.vx, projectile.vy) || 180;
-      projectile.homing = true;
-      projectile.homingTarget = 'enemy';
-      projectile.homingSpeed = speed;
-      projectile.homingAccel = 1.2 + modifiers.homingStrength * 6;
-      projectile.homingTurnRate = 0.75 + modifiers.homingStrength * 3.5;
-      projectile.homingRadius = 220 + modifiers.homingStrength * 1400;
-    }
+    Object.assign(projectile, resolveCampaignProjectileHoming(homingDefinition, {
+      enemy, itemStats: options.itemStats, hasExplicitHoming: options.hasExplicitHoming,
+      homingStrengthMultiplier: options.homingStrengthMultiplier,
+      speedMultiplier, speed: Math.hypot(projectile.vx, projectile.vy),
+    }));
     if (options.hasExplicitBounces !== true) projectile.bouncesRemaining = modifiers.bounces;
     return projectile;
   }
@@ -72,6 +106,15 @@
   const steerCampaignHomingProjectile = steerHomingProjectile;
   const advanceCampaignProjectile = advanceProjectile;
   const bounceCampaignProjectile = bounceProjectile;
+
+  function advanceCampaignProjectileSubSpawn(config, delta) {
+    if (!config) return false;
+    const interval = Number(config.intervalSeconds || config.interval || 0.2);
+    config.timer = (Number.isFinite(config.timer) ? config.timer : interval) - Math.max(0, Number(delta || 0));
+    if (config.timer > 1e-9) return false;
+    config.timer += interval;
+    return true;
+  }
 
   function createCampaignSubSpawnDescriptors(projectile, config, random = deterministicRandom) {
     const travel = Math.atan2(Number(projectile?.vy || 0), Number(projectile?.vx || 1));
@@ -369,6 +412,40 @@
     return closest;
   }
 
+  // Campaign static collision uses expanded wall/footprint rectangles and the
+  // same ray normals as beams. Keep the contact point and ricochet nudge shared.
+  function findCampaignProjectileStaticSweepHit(projectile, previous, rects) {
+    const dx = Number(projectile.x) - Number(previous.x);
+    const dy = Number(projectile.y) - Number(previous.y);
+    const distance = Math.hypot(dx, dy);
+    if (distance <= 0.001) return null;
+    const radius = Math.max(0, Number(projectile.radius ?? projectile.r ?? 0));
+    let closest = null;
+    for (const rect of rects || []) {
+      const expanded = { x: rect.x - radius, y: rect.y - radius, w: rect.w + radius * 2, h: rect.h + radius * 2 };
+      const hit = beamApi.rayRectHit(previous.x, previous.y, dx / distance, dy / distance, expanded, distance);
+      if (hit && (!closest || hit.distance < closest.distance)) closest = { ...hit, obstacle: rect };
+    }
+    return closest;
+  }
+
+  function resolveCampaignPlayerProjectileSplash(projectile = {}) {
+    if (projectile.enemy || projectile.hostile || !projectile.splashStatusKey || !(Number(projectile.splash || 0) > 0)) return null;
+    return {
+      radius: Number(projectile.splash), damage: Math.max(0, Number(projectile.splashDamage || 0)),
+      statusKey: projectile.splashStatusKey, statusStacks: Number(projectile.splashStatusStacks || 1),
+      statusDuration: Number(projectile.splashStatusDuration || 3), color: projectile.color || '#9fe8ff',
+    };
+  }
+
+  function resolveCampaignProjectileHitOptions(projectile = {}) {
+    const options = { ...projectile.hitOptions };
+    if (projectile.lightning) options.lightning = true;
+    if (projectile.nativeEnemyAttack) Object.assign(options, { nativeEnemyAttack: true, rawDamage: true, canCrit: false });
+    if (projectile.ignoreGodMode) options.ignoreGodMode = true;
+    return options;
+  }
+
   // Projectile impact payloads are gameplay data, not presentation. Both
   // runtimes resolve the same ordered list here; callers only provide their
   // status-resistance/rollback policy and the mutation callback.
@@ -454,7 +531,7 @@
     const dx = Number(owner.x || 0) - Number(projectile.x || 0);
     const dy = Number(owner.y || 0) - Number(projectile.y || 0);
     const distance = Math.hypot(dx, dy) || 1;
-    const speed = Math.max(700, Math.hypot(Number(projectile.vx || 0), Number(projectile.vy || 0)) || 700);
+    const speed = Math.hypot(Number(projectile.vx || 0), Number(projectile.vy || 0)) || 700;
     return {
       returnPhase: 'back',
       homing: true,
@@ -497,11 +574,15 @@
     rollCampaignProjectileBounces,
     getCampaignProjectileItemModifiers,
     configureCampaignProjectile,
+    getCampaignPlayerProjectileDifficultyMultiplier,
+    resolveCampaignProjectileHoming,
+    planCampaignProjectileEcho,
     getCampaignProjectileDamage,
     steerCampaignHomingProjectile,
     advanceCampaignProjectile,
     bounceCampaignProjectile,
     createCampaignSubSpawnDescriptors,
+    advanceCampaignProjectileSubSpawn,
     planCampaignHammerThrow,
     planCampaignSargesHammerDoubleKill,
     planCampaignLoveBomb,
@@ -510,6 +591,9 @@
     planCampaignDeathBall,
     findCampaignProjectileEntitySweepHit,
     findCampaignProjectileObstacleSweepHit,
+    findCampaignProjectileStaticSweepHit,
+    resolveCampaignPlayerProjectileSplash,
+    resolveCampaignProjectileHitOptions,
     resolveCampaignProjectileStatusApplications,
     resolveCampaignProjectileDrain,
     resolveCampaignProjectileDestructibleImpact,

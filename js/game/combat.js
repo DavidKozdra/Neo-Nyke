@@ -4889,9 +4889,9 @@ const EXCALIBUR_HOVER_TIME = 0.7;   // brief spin-in-place flourish after impact
         spawnBleedSpray(enemy, 1, isCrit ? 1.2 : 0.72);
       }
     }
-    // Keep the encounter RNG sequence stable when dense AOEs cull only their
-    // cosmetic audio/particles; later gameplay proc rolls must not move.
-    const playHurtGrunt = cosmeticHitEligible && Neo.nextRandom('encounter') < 0.57;
+    // Cosmetic audio must not consume crit/proc rolls. Authority has no audio,
+    // and beam FX throttling can skip this roll independently of gameplay.
+    const playHurtGrunt = cosmeticHitEligible && Neo.nextRandom('fx') < 0.57;
     if (allowHitFx && !options.suppressHitSfx) {
       Neo.playSfx?.('enemy_hit');
       if (playHurtGrunt) Neo.playSfx?.('enemy_hurt');
@@ -4951,20 +4951,8 @@ const EXCALIBUR_HOVER_TIME = 0.7;   // brief spin-in-place flourish after impact
     }
   }
 
-  function getStatusReactionFrameState(enemy) {
-    if (!enemy.statusReactionFrames || typeof enemy.statusReactionFrames !== 'object') {
-      enemy.statusReactionFrames = {};
-    }
-    return enemy.statusReactionFrames;
-  }
-
   function canTriggerStatusReaction(enemy, key, frameGap = 9) {
-    const state = getStatusReactionFrameState(enemy);
-    const now = Number(Neo.simulationTick || 0);
-    const last = Number(state[key] || -9999);
-    if (now - last < frameGap) return false;
-    state[key] = now;
-    return true;
+    return globalThis.NeoNyke.simulation.canTriggerCampaignStatusReaction(enemy, key, Neo.simulationTick, frameGap);
   }
 
   function applyDirectReactionDamage(enemy, damage, color, label = '') {
@@ -4977,45 +4965,15 @@ const EXCALIBUR_HOVER_TIME = 0.7;   // brief spin-in-place flourish after impact
   }
 
   function triggerStatusReactions(entity, appliedKey) {
-    if (!entity || entity === Neo.player || entity.dead) return;
-    const stats = Neo.getItemStats();
-    const aoeMult = Number(stats.aoeRadiusMultiplier || 1);
-    const bleedStacks = Neo.getStatusStacks(entity, 'bleed');
-    const fireStacks = Neo.getStatusStacks(entity, 'fire');
-    const poisonStacks = Neo.getStatusStacks(entity, 'poison');
-    const darkStacks = Neo.getStatusStacks(entity, 'dark_drain');
-
-    if ((appliedKey === 'fire' || appliedKey === 'poison') && fireStacks > 0 && poisonStacks > 0 && canTriggerStatusReaction(entity, 'toxic_burst', 44)) {
-      const radius = 46 * aoeMult;
-      const damage = 10 + fireStacks * 2 + poisonStacks * 2;
-      applyDirectReactionDamage(entity, damage, '#aaff67', 'TOXIC');
-      if (!entity.dead) {
-        Neo.blastRadius(entity.x, entity.y, radius, Math.max(5, Math.round(damage * 0.55)), '#aaff67', entity);
-        Neo.applyStatusInRadius(entity.x, entity.y, radius, 'poison', 1, 3.2, entity);
-      }
-    }
-
-    if ((appliedKey === 'bleed' || appliedKey === 'poison') && bleedStacks > 0 && poisonStacks > 0 && canTriggerStatusReaction(entity, 'venom_bleed', 36)) {
-      const poisonState = Neo.getStatusState(entity, 'poison');
-      poisonState.tick = Math.min(Number(poisonState.tick || 0.7), 0.16);
-      applyDirectReactionDamage(entity, 4 + bleedStacks + poisonStacks, '#b7ff70', 'VENOM');
-    }
-
-    if ((appliedKey === 'fire' || appliedKey === 'bleed') && fireStacks > 0 && bleedStacks > 0 && canTriggerStatusReaction(entity, 'cauterize_pop', 52)) {
-      const bleedState = Neo.getStatusState(entity, 'bleed');
-      bleedState.stacks = Math.max(0, Number(bleedState.stacks || 0) - 1);
-      applyDirectReactionDamage(entity, 8 + bleedStacks * 2 + fireStacks, '#ffb35c', 'POP');
-      Neo.ringBurst(entity.x, entity.y, entity.r + 18, '#ffb35c', 0.24);
-    }
-
-    if (appliedKey !== 'dark_drain' && darkStacks > 0 && Neo.player && canTriggerStatusReaction(entity, 'dark_siphon', 34)) {
-      Neo.applyPlayerHealing?.(Math.max(0.5, darkStacks * 0.65), { showBarrier: false });
-      Neo.spawnParticle({ x: entity.x, y: entity.y - 8, life: 0.24, c: '#b48cff' });
-    }
-
-    // Procy Pickle: whenever a status-applying item procs a status onto this enemy,
-    // roll to spread that enemy's whole status cocktail to its neighbours.
-    if (Number(stats.procyPickleSpreadChance || 0) > 0) procyPickleSpread(entity);
+    globalThis.NeoNyke.simulation.applyCampaignStatusReactions(entity, appliedKey, {
+      playerTarget: entity === Neo.player, hasOwner: !!Neo.player,
+      itemStats: Neo.getItemStats(), currentTick: Neo.simulationTick,
+      damage: applyDirectReactionDamage,
+      blast: (source, radius, damage, color) => Neo.blastRadius(source.x, source.y, radius, damage, color, source),
+      areaStatus: (source, radius, key, stacks, duration) => Neo.applyStatusInRadius(source.x, source.y, radius, key, stacks, duration, source),
+      heal: amount => Neo.applyPlayerHealing?.(amount, { showBarrier: false }),
+      spread: procyPickleSpread, present: presentStatusSpread,
+    });
   }
 
   function applyBleed(enemy, stacks, duration, source = null) {
@@ -5112,51 +5070,35 @@ const EXCALIBUR_HOVER_TIME = 0.7;   // brief spin-in-place flourish after impact
     }
   }
 
-  // Procy Pickle: copy every damaging status currently on `source` onto nearby
-  // enemies, so a single crit/proc can chain a build's bleeds, fires and poisons
-  // across a pack. Throttled per source so held beams can't spam it.
-  // `procyPickleSpreading` guards against runaway recursion: applying statuses to
-  // the spread targets re-enters triggerStatusReactions, and we don't want that to
-  // kick off a fresh spread on every neighbour in the same frame.
-  let procyPickleSpreading = false;
+  const statusSpreadGuard = {};
+  function visitStatusSpreadTargets(source, radius, visit) {
+    if (typeof Neo.forEachEnemyNearCircle === 'function') {
+      Neo.forEachEnemyNearCircle(source.x, source.y, radius, visit, { excludeEnemy: source });
+    } else Neo.enemies.forEach(visit);
+  }
+
+  function presentStatusSpread(kind, entity, source) {
+    if (kind === 'spread') {
+      Neo.ringBurst(entity.x, entity.y, entity.r + 22, '#9be25a', 0.3);
+      Neo.spawnParticle({ x: entity.x, y: entity.y - entity.r - 14, life: 0.4, text: 'SPREAD', c: '#cdf58f' });
+    } else if (kind === 'static_arc') {
+      Neo.spawnParticle({ x: (source.x + entity.x) / 2, y: (source.y + entity.y) / 2, life: 0.18, c: Neo.STATUS_STYLES.static.color });
+      Neo.ringBurst(entity.x, entity.y, entity.r + 8, Neo.STATUS_STYLES.static.color, 0.2);
+    } else if (kind === 'cauterize') Neo.ringBurst(entity.x, entity.y, entity.r + 18, '#ffb35c', 0.24);
+    else if (kind === 'dark_siphon') Neo.spawnParticle({ x: entity.x, y: entity.y - 8, life: 0.24, c: '#b48cff' });
+  }
+
   function procyPickleSpread(source, options = {}) {
-    if (procyPickleSpreading) return;
-    if (!source || source === Neo.player || source.dead) return;
-    const stats = Neo.getItemStats?.() || {};
-    const chance = Number(stats.procyPickleSpreadChance || 0);
-    if (chance <= 0) return;
-    if (!options.guaranteed && Neo.nextRandom('encounter') >= chance) return;
-    if (!canTriggerStatusReaction(source, 'procy_pickle_spread', 26)) return;
-    const carried = Neo.STATUS_KEYS.filter(key => Neo.getStatusStacks(source, key) > 0);
-    if (!carried.length) return;
-    const radius = 130 * Number(stats.aoeRadiusMultiplier || 1);
-    let spread = false;
-    const visitEnemy = enemy => {
-      if (!enemy || enemy === source || enemy.dead) return;
-      if (!isWithinRadiusSq(source.x, source.y, enemy, radius)) return;
-      carried.forEach(key => {
-        // Spread one stack of each carried status, with the source's remaining
-        // duration so the copy isn't a permanent fresh DoT.
-        const duration = Math.max(1.6, Number(Neo.getStatusState(source, key)?.duration || 0) * 0.6);
-        Neo.applyStatus(enemy, key, 1, duration);
-        triggerStatusReactions(enemy, key);
-      });
-      spread = true;
-    };
-    procyPickleSpreading = true;
-    try {
-      if (typeof Neo.forEachEnemyNearCircle === 'function') {
-        Neo.forEachEnemyNearCircle(source.x, source.y, radius + 80, visitEnemy, { excludeEnemy: source });
-      } else {
-        Neo.enemies.forEach(visitEnemy);
-      }
-    } finally {
-      procyPickleSpreading = false;
-    }
-    if (spread) {
-      Neo.ringBurst(source.x, source.y, source.r + 22, '#9be25a', 0.3);
-      Neo.spawnParticle({ x: source.x, y: source.y - source.r - 14, life: 0.4, text: 'SPREAD', c: '#cdf58f' });
-    }
+    return globalThis.NeoNyke.simulation.spreadCampaignStatusCocktail(source, {
+      ...options, guard: statusSpreadGuard, playerTarget: source === Neo.player,
+      itemStats: Neo.getItemStats?.(), currentTick: Neo.simulationTick,
+      random: () => Neo.nextRandom('encounter'), visitTargets: visitStatusSpreadTargets,
+      apply: (target, key, stacks, duration) => {
+        Neo.applyStatus(target, key, stacks, duration);
+        triggerStatusReactions(target, key);
+      },
+      present: presentStatusSpread,
+    });
   }
 
   function spawnBleedSpray(enemy, stacks = 1, intensity = 1) {
@@ -5244,79 +5186,14 @@ const EXCALIBUR_HOVER_TIME = 0.7;   // brief spin-in-place flourish after impact
     return damage;
   }
 
-  // Snake Knife's poison is naturally infectious: each tick has a 1% chance to
-  // jump one stack to the nearest healthy foe, so a poison build slowly seeds a
-  // whole pack without needing Procy Pickle. Guarded so it doesn't chain-react
-  // across the room in a single frame.
-  let snakeKnifePoisonSpreading = false;
-  function spreadSnakeKnifePoison(enemy, state) {
-    if (snakeKnifePoisonSpreading) return;
-    if (!enemy || enemy.dead) return;
-    if (Neo.nextRandom('encounter') >= 0.01) return;
-    const radius = 150 * Number(Neo.getItemStats?.()?.aoeRadiusMultiplier || 1);
-    let target = null;
-    let bestDistSq = Infinity;
-    const visitEnemy = other => {
-      if (!other || other === enemy || other.dead) return;
-      if (Neo.getStatusStacks(other, 'poison') > 0) return;
-      const dx = other.x - enemy.x;
-      const dy = other.y - enemy.y;
-      const distSq = dx * dx + dy * dy;
-      if (distSq > radius * radius || distSq >= bestDistSq) return;
-      bestDistSq = distSq;
-      target = other;
-    };
-    if (typeof Neo.forEachEnemyNearCircle === 'function') {
-      Neo.forEachEnemyNearCircle(enemy.x, enemy.y, radius + 80, visitEnemy, { excludeEnemy: enemy });
-    } else {
-      Neo.enemies.forEach(visitEnemy);
-    }
-    if (!target) return;
-    snakeKnifePoisonSpreading = true;
-    const duration = Math.max(1.6, Number(state?.duration || 0) * 0.6);
-    applyPoison(target, 1, duration);
-    snakeKnifePoisonSpreading = false;
-  }
-
-  // Static arcs aggressively — chaining through packs is the whole point of an
-  // electric build. Each tick it jumps a stack to the nearest foe that isn't yet
-  // as charged as this one, scaled up by stack count so a heavily-shocked enemy
-  // seeds the room fast. Guarded against re-entrancy like the poison spread.
-  let staticSpreading = false;
-  function spreadStatic(enemy, state) {
-    if (staticSpreading) return;
-    if (!enemy || enemy.dead) return;
-    const stacks = Math.max(1, Number(state?.stacks || 1));
-    // Base 25% per tick, +10% per stack, capped — reliable but not instant.
-    if (Neo.nextRandom('encounter') >= Math.min(0.85, 0.25 + stacks * 0.1)) return;
-    const radius = 170 * Number(Neo.getItemStats?.()?.aoeRadiusMultiplier || 1);
-    let target = null;
-    let bestDistSq = Infinity;
-    const visitEnemy = other => {
-      if (!other || other === enemy || other.dead) return;
-      // Arc toward foes less charged than the source so it spreads outward
-      // instead of ping-ponging between two already-shocked enemies.
-      if (Neo.getStatusStacks(other, 'static') >= stacks) return;
-      const dx = other.x - enemy.x;
-      const dy = other.y - enemy.y;
-      const distSq = dx * dx + dy * dy;
-      if (distSq > radius * radius || distSq >= bestDistSq) return;
-      bestDistSq = distSq;
-      target = other;
-    };
-    if (typeof Neo.forEachEnemyNearCircle === 'function') {
-      Neo.forEachEnemyNearCircle(enemy.x, enemy.y, radius + 80, visitEnemy, { excludeEnemy: enemy });
-    } else {
-      Neo.enemies.forEach(visitEnemy);
-    }
-    if (!target) return;
-    staticSpreading = true;
-    const duration = Math.max(2, Number(state?.duration || 0) * 0.7);
-    applyStatic(target, 1, duration);
-    // Visual arc between the two enemies.
-    Neo.spawnParticle({ x: (enemy.x + target.x) / 2, y: (enemy.y + target.y) / 2, life: 0.18, c: Neo.STATUS_STYLES.static.color });
-    Neo.ringBurst(target.x, target.y, target.r + 8, Neo.STATUS_STYLES.static.color, 0.2);
-    staticSpreading = false;
+  function spreadEnemyTickStatus(enemy, key, status) {
+    return globalThis.NeoNyke.simulation.spreadCampaignTickStatus(enemy, key, status, {
+      guard: statusSpreadGuard, itemStats: Neo.getItemStats?.(),
+      random: () => Neo.nextRandom('encounter'), visitTargets: visitStatusSpreadTargets,
+      apply: (target, kind, stacks, duration) => kind === 'poison'
+        ? applyPoison(target, stacks, duration) : applyStatic(target, stacks, duration),
+      present: presentStatusSpread,
+    });
   }
 
   function updateEnemyStatuses(enemy, dt) {
@@ -5334,8 +5211,7 @@ const EXCALIBUR_HOVER_TIME = 0.7;   // brief spin-in-place flourish after impact
         return damage;
       },
       onTick: (key, state) => {
-        if (key === 'poison') spreadSnakeKnifePoison(enemy, state);
-        else if (key === 'static') spreadStatic(enemy, state);
+        if (key === 'poison' || key === 'static') spreadEnemyTickStatus(enemy, key, state);
         else if (key === 'slow' && Neo.nextRandom('fx') < 0.32) {
           Neo.spawnParticle({ x: enemy.x + Neo.rand(-7, 7), y: enemy.y + Neo.rand(-7, 7), life: 0.22, c: Neo.STATUS_STYLES.slow.color });
         }

@@ -5,7 +5,9 @@ const damagePolicy = require('../js/simulation/SharedDamageSystem');
 const progression = require('../js/simulation/SharedProgressionSystem');
 const hitPolicy = require('../js/simulation/SharedHitResolutionSystem');
 const itemEvents = require('../js/simulation/SharedEventItemSystem');
+const statusPolicy = require('../js/simulation/SharedStatusSystem');
 const { GameState } = require('../js/simulation/GameState');
+const { RandomService } = require('../js/simulation/RandomService');
 const { createNetworkFloorState } = require('../js/multiplayer/LocalMultiplayerSession');
 
 const combatSource = fs.readFileSync(require.resolve('../js/game/combat.js'), 'utf8');
@@ -19,6 +21,8 @@ const authority = authorityModule.exports;
 const damageEnemy = authority.damageEnemy;
 
 function compare(options = {}) {
+  const localRandom = options.seed ? new RandomService({ matchSeed: options.seed }) : null;
+  const authorityRandom = options.seed ? new RandomService({ matchSeed: options.seed }) : null;
   const state = new GameState({ matchSeed: 'hit-parity', status: 'running',
     floorState: createNetworkFloorState({ matchSeed: 'hit-parity', floorSeed: 'hit-parity' }) });
   state.tick = 20;
@@ -31,7 +35,7 @@ function compare(options = {}) {
   const player = state.players.p1 = { id: 'p1', characterKey: 'princess', level: 3,
     roomId: state.floorState.currentRoomId, attackPower: 5, damageMultiplier: 1.1, items: {}, itemStats,
     godUntilTick: options.god ? 100 : 0, x: 400, y: 350, hp: 50, maxHp: 100, ...options.player };
-  authority.setTestRandom(state, () => options.roll ?? 1);
+  authority.setTestRandom(state, stream => authorityRandom ? authorityRandom.next(stream) : options.roll ?? 1);
   const enemy = state.enemies.target = { id: 'target', roomId: player.roomId, type: 'hunter',
     x: 500, y: 350, radius: 15, health: 10000, maxHealth: 10000, vx: 0, vy: 0, statuses: {},
     ...options.enemy };
@@ -49,13 +53,13 @@ function compare(options = {}) {
     getItemStats: () => itemStats, getItemCount: key => Number(player.items?.[key] || 0), getActiveSandboxSettings: () => null,
     getStatusStacks: (target, key) => Number(target.statuses?.[key]?.stacks || 0),
     isBossType: type => type === 'god', isChallengeActive: () => false,
-    nextRandom: () => options.roll ?? 1, simulationTick: state.tick,
+    nextRandom: stream => localRandom ? localRandom.next(stream) : options.roll ?? 1, simulationTick: state.tick,
     getEnemyProgressionLevel: target => progression.getCampaignEnemyProgressionLevel(target, { playerLevel: player.level, floor: state.floorNumber, floorsEntered: state.floorsEntered }), rand: () => 0, clamp: (x, min, max) => Math.max(min, Math.min(max, x)),
     applyImpulse: (target, angle, magnitude) => { target.vx += Math.cos(angle) * magnitude; target.vy += Math.sin(angle) * magnitude; },
     spawnParticle() {}, ringBurst() {}, spawnDamagePopup() {}, spawnHealPopup() {},
   };
   const context = vm.createContext({ Neo, window: {}, performance: { now: () => 1000 },
-    NeoNyke: { simulation: { ...damagePolicy, ...progression, ...hitPolicy, ...itemEvents } }, target: local });
+    NeoNyke: { simulation: { ...damagePolicy, ...progression, ...hitPolicy, ...itemEvents, ...statusPolicy } }, target: local });
   vm.runInContext(combatSource, context);
   const playerSource = fs.readFileSync(require.resolve('../js/game/player.js'), 'utf8');
   vm.runInContext(playerSource.slice(playerSource.indexOf('export function applyPlayerHealing('),
@@ -66,10 +70,12 @@ function compare(options = {}) {
   context.hitOptions = hitOptions;
   const damage = options.damage ?? 40;
   const knockback = options.knockback ?? 120;
-  vm.runInContext(`hitEnemy(target, ${damage}, 0, ${knockback}, '#fff', hitOptions)`, context);
   const events = [];
-  damageEnemy(state, enemy, damage, player.id, (eventType, data) => events.push({ eventType, data }),
-    { ...hitOptions, angle: 0, knockback });
+  for (let hit = 0; hit < (options.hits || 1); hit += 1) {
+    vm.runInContext(`hitEnemy(target, ${damage}, 0, ${knockback}, '#fff', hitOptions)`, context);
+    damageEnemy(state, enemy, damage, player.id, (eventType, data) => events.push({ eventType, data }),
+      { ...hitOptions, angle: 0, knockback });
+  }
   const worldSource = fs.readFileSync(require.resolve('../js/game/world.js'), 'utf8');
   const start = worldSource.indexOf('    globalThis.NeoNyke.simulation.advanceCampaignThornDrain(');
   const localTickSource = worldSource.slice(start, worldSource.indexOf('    Neo.player.critCharmBuffTime', start));
@@ -77,10 +83,22 @@ function compare(options = {}) {
     vm.runInContext(`{ const dt = ${delta}; ${localTickSource} }`, context);
     authority.updateAuthorityThornDrain(state, delta, (eventType, data) => events.push({ eventType, data }));
   };
-  return { state, player, enemy, local, events, Neo, advance };
+  return { state, player, enemy, local, events, Neo, advance, localRandom, authorityRandom };
 }
 
 describe('actual campaign / authority hit outcomes', () => {
+  test.each([
+    ['ordinary hits', {}],
+    ['cosmetically throttled beam contacts', { beamFx: true }],
+    ['native attacks', { nativeEnemyAttack: true }],
+  ])('%s consume identical combat RNG despite local cosmetic audio', (_name, hitOptions) => {
+    const result = compare({ seed: 'cosmetic-hit-stream', hits: 2, hitOptions,
+      itemStats: { critChance: 0.5, drainChance: 0.35 } });
+    expect(result.localRandom.stream('encounter').snapshot()).toEqual(result.authorityRandom.stream('encounter').snapshot());
+    expect(result.local.hp).toBe(result.enemy.health);
+    expect(result.Neo.player.hp).toBe(result.player.hp);
+  });
+
   test.each([
     ['ordinary', {}], ['God mode', { god: true }], ['rival resistance', { enemy: { type: 'rival' } }],
     ['second loop starts on floor one', { loop: 1 }],

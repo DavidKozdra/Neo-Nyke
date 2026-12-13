@@ -26,7 +26,7 @@
     advanceCampaignPlayerMovement,
   } = movementRulesApi;
   const { createCampaignCombatSystem, createCampaignProgressionSystem, applyCampaignHeroProfile } = combatApi;
-  const { decorateSharedRoomInterior } = roomInteriorApi;
+  const { decorateSharedFloorInterior } = roomInteriorApi;
   const { syncCampaignItemStats } = itemEffectApi;
   const CAMPAIGN_PLAYER_RADIUS = Number(worldContentApi.CAMPAIGN_PLAYER_RADIUS || 14);
 
@@ -65,15 +65,11 @@
         layout.exitRoomId = arena.id;
       }
     }
-    if (typeof decorateSharedRoomInterior === 'function') {
-      layout.rooms.forEach(room => decorateSharedRoomInterior(room, {
+    if (typeof decorateSharedFloorInterior === 'function') {
+      decorateSharedFloorInterior(layout, {
         matchSeed: options.matchSeed,
-        floorSeed: layout.floorSeed,
-        floorNumber: layout.floorNumber,
-        generationVersion: layout.generationVersion,
-        contentVersion: layout.contentVersion,
         geometry: CAMPAIGN_ROOM,
-      }));
+      });
     }
     return {
       ...CAMPAIGN_ROOM,

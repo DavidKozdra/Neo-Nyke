@@ -56,6 +56,28 @@ async function runCombatScenarios({ page, check }) {
     await page.evaluate(() => Neo.pauseGame());
   }
 
+  await scenario('Campaign Hammer Throw preserves its return flags and heals on a live mouse cast', async () => {
+    await page.evaluate(() => {
+      Neo.render3D = false;
+      Neo.player.character = 'sarge';
+      Neo.player.hp = 600;
+      Neo.player.equippedMoves.laser = 'hammer_throw';
+      Neo.cooldowns.laser = { charges: 1, maxCharges: 1, timers: [], holding: 0 };
+      Neo.resumeGame();
+    });
+    const aim = await page.evaluate(() => {
+      const rect = Neo.canvas.getBoundingClientRect();
+      return { x: rect.left + (Neo.player.x + 200 - Neo.camera.x) * rect.width / Neo.canvas.width,
+        y: rect.top + (Neo.player.y - Neo.camera.y) * rect.height / Neo.canvas.height };
+    });
+    await page.mouse.click(aim.x, aim.y, { button: 'right' });
+    await page.waitForFunction(() => Neo.projectiles.some(p => p.kind === 'sarges_hammer'
+      && p.boomerang && p.lightning && p.boomerangPhase === 'out'));
+    await page.waitForFunction(() => Neo.projectiles.some(p => p.kind === 'sarges_hammer' && p.boomerangPhase === 'back'));
+    await page.waitForFunction(() => Neo.player.hp === 640 && !Neo.projectiles.some(p => p.kind === 'sarges_hammer'));
+    assert.equal(await page.evaluate(() => Neo.player.hp), 640);
+  });
+
   await scenario('Robot Arm auto-melee runs through the live fixed-tick loop', async () => {
     const initial = await page.evaluate(() => {
       Neo.player.items.robot_arm = 1;

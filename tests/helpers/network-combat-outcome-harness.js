@@ -24,7 +24,10 @@ function declaration(source, name) {
 const authorityPath = require.resolve('../../js/simulation/NetworkCombatSystem');
 const authorityModule = { exports: {} };
 vm.runInNewContext(fs.readFileSync(authorityPath, 'utf8').replace('    STAIRS_DWELL_TICKS,', `
-    updateAuthorityStatuses, applyAuthorityStatus, damagePlayer, defeatEnemy,
+    updateAuthorityStatuses, applyAuthorityStatus, applyFireStatus, applyPoisonStatus,
+    applyAuthorityOnHitStatusProcs, damageEnemy, damagePlayer, defeatEnemy,
+    applyAuthorityCombatStatus, applyAuthorityAreaStatus, triggerAuthorityStatusReactions, spreadAuthorityStatusCocktail,
+    resolveInventoryCommand, resolvePlayerAbility, updateProjectiles, createPlayerProjectile, createAuthorityMirrorProjectile,
     setTestRandom: (state, random) => combatRandomByState.set(state, random),
     STAIRS_DWELL_TICKS,`), { module: authorityModule, require: createRequire(authorityPath) });
 const authority = authorityModule.exports;

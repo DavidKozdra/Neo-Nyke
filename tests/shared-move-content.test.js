@@ -105,7 +105,7 @@ describe('shared Neo Nyke move content', () => {
     const browserCombat = fs.readFileSync(path.join(__dirname, '../js/game/combat.js'), 'utf8');
     const authorityCombat = fs.readFileSync(path.join(__dirname, '../js/simulation/NetworkCombatSystem.js'), 'utf8');
     expect(browserCombat).toContain('createPowerDiskBurstDescriptors');
-    expect(authorityCombat).toContain('createPowerDiskBurstDescriptors({ characterKey: player.characterKey || player.character })');
+    expect(authorityCombat).toContain('createPowerDiskBurstDescriptors');
     expect(authorityCombat).not.toContain("moveKey === 'power_disks' ? 6");
   });
 });

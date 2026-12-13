@@ -226,11 +226,14 @@
       const replaceableKey = delivery.replaceable ? `${linkKey}|${delivery.channel}` : null;
       if (replaceableKey) {
         const pending = this.pendingReplaceable.get(replaceableKey);
-        if (pending) {
+        // Only bytes still waiting to enter the link can be coalesced. Once
+        // transmission starts, neither partial bytes nor a packet already in
+        // flight can be recalled by publishing a newer snapshot. Cancelling
+        // those deliveries falsely starves any link slower than the send rate.
+        if (pending && pending.transmissionStart >= now) {
           this.clock.cancel(pending.taskId);
-          // If this was the tail of the directional serializer, its bytes had
-          // not started transmitting yet. Reclaim that reservation so a stale
-          // replaceable snapshot cannot keep the newest state stuck behind it.
+          // Reclaim an unsent tail reservation. A cancelled non-tail packet
+          // leaves its reserved slot idle rather than moving later traffic.
           if (this.linkAvailableAt.get(linkKey) === pending.transmissionDone) {
             this.linkAvailableAt.set(linkKey, pending.transmissionStart);
           }

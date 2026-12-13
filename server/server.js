@@ -641,15 +641,21 @@ export class MultiplayerRoom {
         return;
       }
       const now = Date.now();
-      const driftMs = Math.max(0, now - (this.nextTickAt || now));
-      const tickCount = Math.min(MAX_TICK_CATCH_UP_STEPS, 1 + Math.floor(driftMs / ROOM_TICK_INTERVAL_MS));
+      if (now < this.nextTickAt) return;
+      const driftMs = Math.max(0, now - this.nextTickAt);
+      const dueTicks = 1 + Math.floor(driftMs / ROOM_TICK_INTERVAL_MS);
+      const tickCount = Math.min(MAX_TICK_CATCH_UP_STEPS, dueTicks);
       this.tickMetrics.ticks += tickCount;
       this.tickMetrics.maxDriftMs = Math.max(this.tickMetrics.maxDriftMs, driftMs);
       if (tickCount > 1) {
         this.tickMetrics.catchUpTicks += tickCount - 1;
         this.tickMetrics.overruns += 1;
       }
-      this.nextTickAt = Math.max(now, this.nextTickAt || now) + ROOM_TICK_INTERVAL_MS;
+      // Preserve the fixed deadline instead of restarting a 50 ms period at
+      // every late callback. Otherwise even 2–3 ms of scheduler overhead per
+      // callback permanently slows the game. Large stalls still discard work
+      // beyond the catch-up cap, retaining only the next fractional interval.
+      this.nextTickAt += dueTicks * ROOM_TICK_INTERVAL_MS;
       const previousFloor = Number(this.authority.simulation.state.floorNumber || 1);
       const previousRevision = Number(this.authority.simulation.state.runServices?.saveRevision || 0);
       const workStartedAt = performance.now();

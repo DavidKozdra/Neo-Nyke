@@ -32,7 +32,11 @@ async function main() {
       if (message.type() === 'error') report.browserErrors.push({ page: name, kind: 'console', message: message.text() });
     });
     await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(() => typeof globalThis.Neo?.startPractice === 'function' && globalThis.Neo?.gameState === 'menu');
+    // The public methods exist before async boot finishes loading assets/state.
+    // Start fixtures only after the same boot gate that admits normal UI input.
+    await page.waitForFunction(() => typeof globalThis.Neo?.startPractice === 'function'
+      && globalThis.Neo?.gameState === 'menu'
+      && !document.querySelector('#bootLoading:not(.boot-loading--done)'));
     return page;
   }
   async function check(name, run) {

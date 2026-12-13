@@ -44,7 +44,7 @@
     getDeliveryIntent,
   } = protocolApi;
 
-  const LOCAL_BUILD_VERSION = '1.0.0-campaign-parity-v47';
+  const LOCAL_BUILD_VERSION = '1.0.0-campaign-parity-v49';
   const LOCAL_GENERATION_VERSION = 1;
   const LOCAL_CONTENT_HASH = CAMPAIGN_CONTENT_VERSION || 'shared-neo-campaign-parity-v30';
   const LOCAL_CONTENT_VERSION = CAMPAIGN_CONTENT_VERSION || 'shared-neo-campaign-parity-v30';
@@ -581,14 +581,25 @@
         contentVersion: this.contentVersion,
         gameMode: this.mode,
       }));
-      Object.values(this.simulation.state.players || {}).forEach(player => {
-        player.roomId = this.simulation.state.floorState.currentRoomId;
-        player.x = 300 + Math.max(0, Number(player.slotIndex) || 0) * 300;
-        player.y = TEST_ROOM.height / 2;
-        player.vx = 0;
-        player.vy = 0;
-      });
+      Object.values(this.simulation.state.players || {}).forEach(player => this._placePlayerAtStart(player));
       return true;
+    }
+
+    _placePlayerAtStart(player) {
+      const floor = this.simulation.state.floorState;
+      const width = Number(floor.width) || TEST_ROOM.width;
+      const height = Number(floor.height) || TEST_ROOM.height;
+      const inset = Number(floor.wallThickness ?? TEST_ROOM.wallThickness) + player.radius + 18;
+      // Use the same compact spacing as floor arrivals. The old 300 px stride
+      // put slots three/four at or past the east door in a 900 px room, causing
+      // a neutral first tick to split the party into adjacent encounters.
+      const offset = (Math.max(0, Number(player.slotIndex) || 0) - (this.maxPlayers - 1) / 2) * 52;
+      player.roomId = floor.currentRoomId;
+      player.x = Math.max(inset, Math.min(width - inset, width / 2 + offset));
+      player.y = height / 2;
+      player.vx = 0;
+      player.vy = 0;
+      return player;
     }
 
     _createPlayerState(playerId, peerId, slotIndex, profile = {}) {
@@ -596,8 +607,8 @@
         id: playerId,
         peerId,
         displayName: profile.displayName || this.transport.getPeerIdentity?.(peerId)?.displayName || peerId,
-        x: 300 + slotIndex * 300,
-        y: TEST_ROOM.height / 2,
+        x: 0,
+        y: 0,
         vx: 0,
         vy: 0,
         radius: CAMPAIGN_PLAYER_RADIUS,
@@ -622,7 +633,7 @@
         roomId: this.simulation.state.floorState.currentRoomId,
       };
       applyCampaignHeroProfile(player, player.characterKey, profile.kitChoices);
-      return player;
+      return this._placePlayerAtStart(player);
     }
 
     async start() {
@@ -1573,8 +1584,13 @@
           degradedCadenceTicks = 8;
           cadenceRecoveryAt = networkNow + SNAPSHOT_SEVERE_HOLD_MS;
         } else if (oldestUnacknowledgedAge >= SNAPSHOT_DEGRADE_AGE_MS) {
-          degradedCadenceTicks = Math.max(4, degradedCadenceTicks);
-          cadenceRecoveryAt = Math.max(cadenceRecoveryAt, networkNow + SNAPSHOT_DEGRADE_HOLD_MS);
+          // Moderate ACK delay sustains 5 Hz, not the severe 2.5 Hz hold.
+          // Refreshing that hold on every 200 ms ACK made a recovered slow
+          // link remain at 2.5 Hz indefinitely despite spare capacity.
+          if (degradedCadenceTicks < 8 || networkNow >= cadenceRecoveryAt) {
+            degradedCadenceTicks = 4;
+            cadenceRecoveryAt = networkNow + SNAPSHOT_DEGRADE_HOLD_MS;
+          }
         } else if (degradedCadenceTicks > 0 && networkNow >= cadenceRecoveryAt) {
           // Recover one step at a time. This prevents a single ACK from jumping
           // straight back to 10 Hz and immediately flooding the same slow link.

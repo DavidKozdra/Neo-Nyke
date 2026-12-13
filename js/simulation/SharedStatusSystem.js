@@ -263,6 +263,123 @@
     return combatRules.scaleCampaignHealingAmount(Math.min(damage * CAMPAIGN_STATUS_TICKS.dark_drain.healScale, maxHp * 0.015), options.itemStats);
   }
 
+  function canTriggerCampaignStatusReaction(entity, key, currentTick, frameGap = 9) {
+    const frames = entity.statusReactionFrames ||= {};
+    const now = Number(currentTick || 0);
+    if (now - Number(frames[key] ?? -9999) < frameGap) return false;
+    frames[key] = now;
+    return true;
+  }
+
+  // Wrappers invoke reactions; primitive status upkeep deliberately does not.
+  // Capture the starting stack counts, then resolve each branch in campaign
+  // order. A damage hook may kill the target or trigger another reaction.
+  function applyCampaignStatusReactions(entity, appliedKey, options = {}) {
+    if (!entity || entity.dead || options.playerTarget) return;
+    const stats = options.itemStats || {};
+    const bleed = getCampaignStatusStacks(entity, 'bleed');
+    const fire = getCampaignStatusStacks(entity, 'fire');
+    const poison = getCampaignStatusStacks(entity, 'poison');
+    const dark = getCampaignStatusStacks(entity, 'dark_drain');
+    const gate = (key, gap) => canTriggerCampaignStatusReaction(entity, key, options.currentTick, gap);
+    if (['fire', 'poison'].includes(appliedKey) && fire > 0 && poison > 0 && gate('toxic_burst', 44)) {
+      const radius = 46 * Number(stats.aoeRadiusMultiplier || 1);
+      const damage = 10 + fire * 2 + poison * 2;
+      options.damage?.(entity, damage, '#aaff67', 'TOXIC');
+      if (!entity.dead) {
+        options.blast?.(entity, radius, Math.max(5, Math.round(damage * 0.55)), '#aaff67');
+        options.areaStatus?.(entity, radius, 'poison', 1, 3.2);
+      }
+    }
+    if (['bleed', 'poison'].includes(appliedKey) && bleed > 0 && poison > 0 && gate('venom_bleed', 36)) {
+      const state = ensureCampaignStatuses(entity).poison;
+      state.tick = Math.min(Number(state.tick || 0.7), 0.16);
+      options.damage?.(entity, 4 + bleed + poison, '#b7ff70', 'VENOM');
+    }
+    if (['fire', 'bleed'].includes(appliedKey) && fire > 0 && bleed > 0 && gate('cauterize_pop', 52)) {
+      const state = ensureCampaignStatuses(entity).bleed;
+      state.stacks = Math.max(0, Number(state.stacks || 0) - 1);
+      options.damage?.(entity, 8 + bleed * 2 + fire, '#ffb35c', 'POP');
+      options.present?.('cauterize', entity);
+    }
+    if (appliedKey !== 'dark_drain' && dark > 0 && options.hasOwner && gate('dark_siphon', 34)) {
+      options.heal?.(Math.max(0.5, dark * 0.65));
+      options.present?.('dark_siphon', entity);
+    }
+    if (Number(stats.procyPickleSpreadChance || 0) > 0) options.spread?.(entity);
+  }
+
+  function spreadCampaignStatusCocktail(source, options = {}) {
+    const guard = options.guard || {};
+    if (guard.procy || !source || source.dead || options.playerTarget) return false;
+    const stats = options.itemStats || {};
+    const chance = Number(stats.procyPickleSpreadChance || 0);
+    if (chance <= 0 || (!options.guaranteed && (options.random?.() ?? 1) >= chance)) return false;
+    if (!canTriggerCampaignStatusReaction(source, 'procy_pickle_spread', options.currentTick, 26)) return false;
+    const carried = STATUS_EFFECT_KEYS.filter(key => getCampaignStatusStacks(source, key) > 0);
+    if (!carried.length) return false;
+    const radius = 130 * Number(stats.aoeRadiusMultiplier || 1);
+    let spread = false;
+    guard.procy = true;
+    try {
+      options.visitTargets?.(source, radius + 80, target => {
+        if (!target || target === source || target.dead) return;
+        const reach = radius + Number(target.radius ?? target.r ?? 0);
+        if ((target.x - source.x) ** 2 + (target.y - source.y) ** 2 > reach ** 2) return;
+        carried.forEach(key => {
+          const duration = Math.max(1.6, Number(source.statuses[key]?.duration || 0) * 0.6);
+          options.apply?.(target, key, 1, duration);
+        });
+        spread = true;
+      });
+    } finally { guard.procy = false; }
+    if (spread) options.present?.('spread', source);
+    return spread;
+  }
+
+  function spreadCampaignTickStatus(source, key, status, options = {}) {
+    const guard = options.guard || {};
+    if (!['poison', 'static'].includes(key) || guard[key] || !source || source.dead) return null;
+    const stacks = Math.max(1, Number(status?.stacks || 1));
+    const chance = key === 'poison' ? 0.01 : Math.min(0.85, 0.25 + stacks * 0.1);
+    if ((options.random?.() ?? 1) >= chance) return null;
+    const radius = (key === 'poison' ? 150 : 170) * Number(options.itemStats?.aoeRadiusMultiplier || 1);
+    let target = null, bestDistance = Infinity;
+    options.visitTargets?.(source, radius + 80, candidate => {
+      if (!candidate || candidate === source || candidate.dead) return;
+      if (getCampaignStatusStacks(candidate, key) >= (key === 'poison' ? 1 : stacks)) return;
+      const distance = (candidate.x - source.x) ** 2 + (candidate.y - source.y) ** 2;
+      if (distance > radius ** 2 || distance >= bestDistance) return;
+      target = candidate; bestDistance = distance;
+    });
+    if (!target) return null;
+    guard[key] = true;
+    try {
+      const duration = Math.max(key === 'poison' ? 1.6 : 2, Number(status?.duration || 0) * (key === 'poison' ? 0.6 : 0.7));
+      options.apply?.(target, key, 1, duration);
+      if (key === 'static') options.present?.('static_arc', target, source);
+    } finally { guard[key] = false; }
+    return target;
+  }
+
+  function applyCampaignToolStatusBurst(player, options = {}) {
+    if (!player) return false;
+    const stats = options.itemStats || {};
+    const chance = Number(stats.procyPickleToolPoisonChance || 0);
+    if (chance <= 0 || (options.random?.() ?? 1) >= chance) return false;
+    const stacks = Math.max(1, Math.floor(Number(player.items?.procy_pickle || 0)));
+    const radius = 170 * Number(stats.aoeRadiusMultiplier || 1);
+    let hit = false;
+    options.visitTargets?.(player, radius + 80, target => {
+      if (!target || target.dead || (target.x - player.x) ** 2 + (target.y - player.y) ** 2 > radius ** 2) return;
+      options.apply?.(target, 'poison', Math.min(3, 1 + Math.floor(stacks / 2)), 4.5);
+      options.spread?.(target, { guaranteed: true });
+      hit = true;
+    });
+    if (hit) options.present?.('tool_poison', player, null, radius);
+    return hit;
+  }
+
   // Advance every DoT on an entity by dt, in the campaign's order (bleed →
   // fire → poison → dark_drain → static → slow decay). The caller owns damage
   // delivery and presentation through hooks:
@@ -428,6 +545,11 @@
     getCampaignStatusTickDamage,
     resolveCampaignEnemyStatusTickDamage,
     getCampaignStatusDrainHealing,
+    canTriggerCampaignStatusReaction,
+    applyCampaignStatusReactions,
+    spreadCampaignStatusCocktail,
+    spreadCampaignTickStatus,
+    applyCampaignToolStatusBurst,
     tickCampaignStatuses,
     getCampaignSlowMultiplier,
     getCampaignPoisonDamageMultiplier,

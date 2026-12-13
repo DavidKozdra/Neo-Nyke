@@ -128,8 +128,8 @@ describe('authoritative network combat system', () => {
     expect(player.statuses.slow.duration).toBeCloseTo(2.4);
   });
 
-  test('keeps Sweepy Box mines armed until proximity then resolves their campaign blast and bleed', () => {
-    const { state, simulation } = combatHarness();
+  test.each([0.5, 0.9])('keeps Sweepy Box mines armed until proximity and uses campaign bleed rollback at roll %s', roll => {
+    const { state, simulation, random } = combatHarness();
     const player = state.players.p1;
     simulation.updateGame({}, 0.05);
     const enemy = Object.values(state.enemies)[0];
@@ -143,11 +143,18 @@ describe('authoritative network combat system', () => {
     expect(state.abilityEntities.mine).toBeDefined();
     expect(enemy.health).toBe(1000);
 
+    random.next = () => roll;
     enemy.x = player.x + 20;
     simulation.updateGame({}, 0.05);
     expect(state.abilityEntities.mine).toBeUndefined();
     expect(enemy.health).toBeLessThan(1000);
-    expect(enemy.statuses.bleed).toEqual(expect.objectContaining({ stacks: 1 }));
+    // Campaign hitEnemy rolls authored chance 1 back to 80%, with 1.5x
+    // duration/power. The old authority's unconditional primitive bleed did
+    // neither; the mine now enters the same pre-death hit transaction.
+    expect(enemy.statuses.bleed.stacks).toBe(roll < 0.8 ? 1 : 0);
+    if (roll < 0.8) {
+      expect(enemy.statuses.bleed.damageMultiplier).toBe(1.5);
+    }
   });
 
   test('activates El Barto Cape through the authority and materializes a shared Graffiti zone', () => {
@@ -1039,13 +1046,13 @@ describe('authoritative network combat system', () => {
     expect(Number(player.invulnerableUntilTick || 0)).toBe(0);
   });
 
-  test('uses authoritative room obstacles for enemy and projectile collision', () => {
+  test('blocks projectiles at the pillar footprint and damages destructibles', () => {
     const { state, simulation, events } = combatHarness();
     const room = state.floorState.layout.rooms.find(candidate => candidate.id === state.players.p1.roomId);
     room.structures = [{ kind: 'pillar', x: 340, y: 350, w: 34, h: 34 }];
     room.destructibles = [{ kind: 'pot', x: 380, y: 350, r: 12, hp: 1, broken: false }];
     const firstId = state.allocateEntityId('projectile');
-    state.projectiles[firstId] = { id: firstId, ownerId: 'p1', roomId: room.id, x: 340, y: 350, vx: 0, vy: 0, radius: 6, damage: 10, expiresTick: 20 };
+    state.projectiles[firstId] = { id: firstId, ownerId: 'p1', roomId: room.id, x: 340, y: 362, vx: 0, vy: 0, radius: 6, damage: 10, expiresTick: 20 };
     simulation.updateGame({}, 0.05);
     expect(state.projectiles[firstId]).toBeUndefined();
     expect(events.some(event => event.eventType === 'PROJECTILE_BLOCKED')).toBe(true);
@@ -2075,7 +2082,9 @@ describe('authoritative network combat system', () => {
     expect(enemy.statuses.bleed.stacks).toBeGreaterThanOrEqual(2);
     expect(fangs).toHaveLength(8);
     expect(fangs.every(fang => fang.kind === 'fang' && fang.homingTargetId === enemy.id)).toBe(true);
-    expect(fangs.every(fang => fang.homingRadius === 380 && fang.ignoreGodMode)).toBe(true);
+    const homingRadius = 380 * (1 + player.itemStats.projectileHomingStrength);
+    fangs.forEach(fang => expect(fang.homingRadius).toBeCloseTo(homingRadius));
+    expect(fangs.every(fang => fang.ignoreGodMode)).toBe(true);
     expect(fangs[0].hitOptions).toEqual(expect.objectContaining({ critBonus: 0.35, bleedChance: 0.55 }));
   });
 
@@ -2198,7 +2207,7 @@ describe('authoritative network combat system', () => {
   });
 
   test('Laser Shockwave uses the campaign stationary full-room rock column', () => {
-    const { state, simulation } = combatHarness('mooggy');
+    const { state, simulation, events } = combatHarness('mooggy');
     const player = state.players.p1;
     applyNetworkHeroProfile(player, 'mooggy');
     player.equippedMoves.laser = 'laser_shockwave';
@@ -2206,10 +2215,16 @@ describe('authoritative network combat system', () => {
     simulation.updateGame({ p1: { actions: [{ action: 'ABILITY', abilityId: 'laser_shockwave', aimDirection: 0 }] } }, 0.05);
     const spikes = Object.values(state.projectiles).filter(projectile => projectile.attackKind === 'laser_shockwave');
 
-    expect(spikes).toHaveLength(14);
+    const cast = events.find(event => event.eventType === 'PLAYER_ABILITY_USED' && event.data.abilityId === 'laser_shockwave');
+    expect(cast.data.projectileIds).toHaveLength(14);
+    // The authored y=40 spike overlaps the top wall with its radius of 18;
+    // campaign removes it in this same update, leaving the other 13 spikes.
+    expect(events).toContainEqual(expect.objectContaining({ eventType: 'PROJECTILE_BLOCKED',
+      data: expect.objectContaining({ projectileId: cast.data.projectileIds[0], obstacleKind: 'wall' }) }));
+    expect(spikes).toHaveLength(13);
     expect(spikes.every(spike => spike.kind === 'rock' && spike.radius === 18 && spike.remainingPierces === 99)).toBe(true);
     expect(spikes.every(spike => spike.knockback === 220 && spike.lifeTicks >= 9)).toBe(true);
-    expect(spikes.map(spike => spike.y)).toEqual(expect.arrayContaining([40, 638]));
+    expect(spikes.map(spike => spike.y)).toEqual(expect.arrayContaining([86, 638]));
   });
 
   test('Chaos Burst keeps Metao canonical AOE damage through a full update before casting', () => {

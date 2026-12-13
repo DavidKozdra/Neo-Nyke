@@ -155,7 +155,7 @@ describe('actual campaign / authority continuous beams', () => {
     ));
     Neo.angleBetween = (first, second) => Math.atan2(second.y - first.y, second.x - first.x);
     vm.runInContext(combatSource.slice(combatSource.indexOf('  function chainBeamHit('),
-      combatSource.indexOf('  function getStatusReactionFrameState(')), context);
+      combatSource.indexOf('  function canTriggerStatusReaction(')), context);
     localStep(0.05); networkStep();
     expect(hits).toHaveLength(2);
     expect(events.filter(event => event.eventType === 'ENEMY_HIT')).toHaveLength(2);

@@ -1426,33 +1426,19 @@
   // in getItemStats). Each poisoned enemy then rolls Pickle's status-spread so the
   // poison leaps onward through the pack.
   function triggerProcyPickleOnToolUse() {
-    const player = Neo.player;
-    if (!player) return;
-    const stats = Neo.getItemStats?.() || {};
-    const chance = Number(stats.procyPickleToolPoisonChance || 0);
-    if (chance <= 0) return;
-    if (Neo.nextRandom('encounter') >= chance) return;
-    const stacks = Math.max(1, Math.floor(Number(Neo.getItemCount?.('procy_pickle') || 0)));
-    const radius = 170 * Number(stats.aoeRadiusMultiplier || 1);
-    let hit = false;
-    const visitEnemy = enemy => {
-      if (!enemy || enemy.dead) return;
-      const dx = enemy.x - player.x;
-      const dy = enemy.y - player.y;
-      if (dx * dx + dy * dy > radius * radius) return;
-      Neo.applyPoison?.(enemy, Math.min(3, 1 + Math.floor(stacks / 2)), 4.5);
-      Neo.procyPickleSpread?.(enemy, { guaranteed: true });
-      hit = true;
-    };
-    if (typeof Neo.forEachEnemyNearCircle === 'function') {
-      Neo.forEachEnemyNearCircle(player.x, player.y, radius + 80, visitEnemy);
-    } else {
-      Neo.enemies?.forEach(visitEnemy);
-    }
-    if (hit) {
-      Neo.ringBurst(player.x, player.y, radius * 0.5, '#9be25a', 0.36);
-      Neo.spawnParticle({ x: player.x, y: player.y - 30, life: 0.5, text: 'PICKLE', c: '#cdf58f' });
-    }
+    globalThis.NeoNyke.simulation.applyCampaignToolStatusBurst(Neo.player, {
+      itemStats: Neo.getItemStats?.(), random: () => Neo.nextRandom('encounter'),
+      visitTargets: (source, radius, visit) => {
+        if (typeof Neo.forEachEnemyNearCircle === 'function') Neo.forEachEnemyNearCircle(source.x, source.y, radius, visit);
+        else Neo.enemies?.forEach(visit);
+      },
+      apply: (target, _key, stacks, duration) => Neo.applyPoison?.(target, stacks, duration),
+      spread: (target, options) => Neo.procyPickleSpread?.(target, options),
+      present: (_kind, player, _source, radius) => {
+        Neo.ringBurst(player.x, player.y, radius * 0.5, '#9be25a', 0.36);
+        Neo.spawnParticle({ x: player.x, y: player.y - 30, life: 0.5, text: 'PICKLE', c: '#cdf58f' });
+      },
+    });
   }
 
   function startTimedEquipment(itemKey) {
