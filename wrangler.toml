@@ -8,6 +8,18 @@ assets = { directory = "dist" }
 # Worker script handles API routes under /api/*
 main = "server/server.js"
 
+[observability]
+enabled = true
+
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+invocation_logs = false
+
+[observability.traces]
+enabled = true
+head_sampling_rate = 0.01
+
 [[kv_namespaces]]
 binding = "STORE"
 id = "021d5bfc72ad4344a7ba58f1155c5dee"

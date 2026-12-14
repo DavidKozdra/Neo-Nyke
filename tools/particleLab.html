@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>NEO NYKE — Particle Lab</title>
+  <meta name="description" content="Preview and tune NEO NYKE particle effects with the game renderer.">
+  <link rel="icon" href="../assets/icons/icon-96x96.png">
   <style>
     :root { color-scheme: dark; --bg:#06090d; --panel:#0d131b; --line:#263747; --cyan:#5ce7f2; --text:#e0edf2; --muted:#8197a3; --warn:#ffb454; font-family:Inter,system-ui,sans-serif; }
     * { box-sizing:border-box; } html,body { height:100%; margin:0; overflow:hidden; background:var(--bg); color:var(--text); }
@@ -51,11 +53,12 @@
     .row { display:flex; gap:7px; align-items:center; }
     .row label { color:var(--muted); font-size:11px; }
   </style>
+  <link rel="stylesheet" href="editor-layout.css">
 </head>
 <body>
 <div class="app">
   <header>
-    <span class="brand">PARTICLE LAB</span>
+    <h1 class="brand">PARTICLE LAB</h1>
     <span class="hint">Click / drag the canvas to emit at that point · Space pauses · C clears</span>
     <span class="spacer"></span>
     <button id="pauseBtn">Pause</button>
@@ -63,7 +66,7 @@
     <button id="burstBtn" class="primary">Burst ×25</button>
   </header>
   <main>
-    <aside>
+    <aside aria-label="Particle types and presets">
       <section>
         <h2>Particle type</h2>
         <div class="types" id="typeList"></div>
@@ -85,11 +88,11 @@
       </div>
     </div>
 
-    <aside>
+    <aside aria-label="Particle settings">
       <section>
         <h2>Emission</h2>
         <div class="field">
-          <label>Rate <output id="rateOut">30/s</output></label>
+          <label for="rate">Rate <output id="rateOut">30/s</output></label>
           <input type="range" id="rate" min="0" max="1200" step="1" value="30">
         </div>
         <div class="row" style="margin-bottom:11px">
@@ -97,19 +100,19 @@
           <label for="continuous">Emit continuously (off = click only)</label>
         </div>
         <div class="field">
-          <label>Spread <output id="spreadOut">360°</output></label>
+          <label for="spread">Spread <output id="spreadOut">360°</output></label>
           <input type="range" id="spread" min="0" max="360" step="1" value="360">
         </div>
         <div class="field">
-          <label>Speed <output id="speedOut">120</output></label>
+          <label for="speed">Speed <output id="speedOut">120</output></label>
           <input type="range" id="speed" min="0" max="1800" step="5" value="120">
         </div>
         <div class="field">
-          <label>Speed jitter <output id="jitterOut">40%</output></label>
+          <label for="jitter">Speed jitter <output id="jitterOut">40%</output></label>
           <input type="range" id="jitter" min="0" max="100" step="1" value="40">
         </div>
         <div class="field">
-          <label>Particle cap <output id="capOut">260</output></label>
+          <label for="cap">Particle cap <output id="capOut">260</output></label>
           <input type="range" id="cap" min="24" max="780" step="4" value="260">
         </div>
         <p class="note">260 is the game's own cull (<code>MAX_PARTICLES</code>). Raise it to see what a rate would look like unculled — the cap chip shows <code>*</code> while it differs.</p>
@@ -118,33 +121,33 @@
       <section>
         <h2>Particle</h2>
         <div class="field">
-          <label>Life <output id="lifeOut">0.60s</output></label>
+          <label for="life">Life <output id="lifeOut">0.60s</output></label>
           <input type="range" id="life" min="0.05" max="9" step="0.05" value="0.6">
         </div>
         <div class="field">
-          <label>Size <output id="sizeOut">4</output></label>
+          <label for="size">Size <output id="sizeOut">4</output></label>
           <input type="range" id="size" min="1" max="120" step="0.5" value="4">
         </div>
         <div class="field">
-          <label>Radius <span style="font-size:10px">(ring / shockwave / core)</span> <output id="radiusOut">48</output></label>
+          <label for="radius">Radius <span style="font-size:10px">(ring / shockwave / core)</span> <output id="radiusOut">48</output></label>
           <input type="range" id="radius" min="0" max="720" step="1" value="48">
         </div>
         <div class="two">
           <div class="field">
-            <label>Drag <output id="dragOut">0</output></label>
+            <label for="drag">Drag <output id="dragOut">0</output></label>
             <input type="range" id="drag" min="0" max="36" step="0.1" value="0">
           </div>
           <div class="field">
-            <label>Grow <output id="growOut">0</output></label>
+            <label for="grow">Grow <output id="growOut">0</output></label>
             <input type="range" id="grow" min="-120" max="240" step="1" value="0">
           </div>
         </div>
         <div class="field">
-          <label>Spin <output id="spinOut">0</output></label>
+          <label for="spin">Spin <output id="spinOut">0</output></label>
           <input type="range" id="spin" min="-60" max="60" step="0.5" value="0">
         </div>
         <div class="field">
-          <label>Colour</label>
+          <label for="color">Colour</label>
           <input type="color" id="color" value="#5ce7f2">
           <div class="swatches" id="swatches"></div>
         </div>
@@ -153,7 +156,7 @@
           <label for="confettiColors">Use the game's 7-colour confetti palette</label>
         </div>
         <div class="field" id="textField" hidden>
-          <label>Text</label>
+          <label for="text">Text</label>
           <input type="text" id="text" value="1234">
         </div>
         <div class="row" style="margin-top:4px">
@@ -164,7 +167,7 @@
 
       <section>
         <h2>Spawn call</h2>
-        <div id="emitCode"></div>
+        <div id="emitCode" tabindex="0" role="region" aria-label="Generated particle code"></div>
         <div class="buttons" style="margin-top:9px">
           <button class="wide" id="copyBtn">Copy spawnParticle call</button>
         </div>

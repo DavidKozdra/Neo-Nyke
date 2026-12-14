@@ -2140,7 +2140,9 @@
       // Applying it over the latest state is unsafe when a field changed and
       // then reverted to its baseline value, because that reversion is omitted
       // from the delta by design.
-      if (rebasedSnapshot) this.state = new GameState(cloneSerializable(baselineState));
+      // GameState already detaches each field; an extra full JSON clone here
+      // repeats that work without adding isolation from the cached baseline.
+      if (rebasedSnapshot) this.state = new GameState(baselineState);
       const receivedAt = this.transport.network?.clock?.now?.() ?? Date.now();
       const hasClockEstimate = this.diagnostics.clockOffsetSamples > 0 || !!this.transport.network?.clock;
       this.latestSnapshotAgeMs = Math.max(0, Math.min(1000, hasClockEstimate
@@ -2186,7 +2188,9 @@
         SNAPSHOT_ENTITY_COLLECTIONS.forEach(collection => { delete this.state[collection]?.[entityId]; });
       });
       this.state.beamStruggles = cloneSerializable(snapshot.beamStruggles);
-      this.state.floorState = cloneSerializable(snapshot.floorState || this.state.floorState);
+      // An omitted floor update leaves the client's own detached data intact.
+      // History snapshots below still capture independent baseline records.
+      if (snapshot.floorState) this.state.floorState = cloneSerializable(snapshot.floorState);
       if (snapshot.bossStateChanged) this.state.bossState = snapshot.bossState == null ? null : cloneSerializable(snapshot.bossState);
       this.lastAcknowledgedInput = snapshot.lastProcessedInput[this.playerId] ?? this.lastAcknowledgedInput;
       this.latestSnapshotSequence = snapshot.snapshotSequence;

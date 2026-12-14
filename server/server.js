@@ -316,6 +316,7 @@ export class MultiplayerRoom {
       maxTickWorkMs: 0,
       tickWorkSamples: 0,
       checkpointFailures: 0,
+      maxCheckpointCompletionMs: 0,
     };
     this.lastTelemetryAt = 0;
     if (typeof WebSocketRequestResponsePair === 'function') {
@@ -397,6 +398,38 @@ export class MultiplayerRoom {
     return this.startPromise;
   }
 
+  recordTiming(event, details = {}) {
+    const diagnosticId = this.authority?.diagnosticSessionByPeer?.values?.().next().value;
+    if (!diagnosticId) return false;
+    const now = Date.now();
+    if (!this.timingLogWindow || now - this.timingLogWindow.startedAt >= 60000) {
+      this.timingLogWindow = { startedAt: now, counts: new Map() };
+    }
+    // Diagnostic clients cannot turn normal per-tick work into unbounded logs.
+    const count = this.timingLogWindow.counts.get(event) || 0;
+    if (count >= 30) return false;
+    this.timingLogWindow.counts.set(event, count + 1);
+    try {
+      console.log(JSON.stringify({
+        event: `multiplayer.${event}`, at: now,
+        room: telemetryIndex(this.roomCode), diagnosticSession: telemetryIndex(diagnosticId),
+        ...details,
+      }));
+    } catch { /* Diagnostics must never interrupt authoritative play. */ }
+    return true;
+  }
+
+  observeCheckpointFlush(details) {
+    if (!this.authority?.diagnosticSessionByPeer?.size || typeof this.ctx.storage.sync !== 'function') return;
+    // put() can resolve after buffering a write. Observe actual disk completion
+    // only for diagnostic sessions, without awaiting it in the gameplay path.
+    const task = Promise.resolve().then(() => this.ctx.storage.sync()).then(
+      () => this.recordTiming('checkpoint-flush', { ...details, completionMs: Math.max(0, Date.now() - details.startedAt), succeeded: true }),
+      () => this.recordTiming('checkpoint-flush', { ...details, completionMs: Math.max(0, Date.now() - details.startedAt), succeeded: false }),
+    );
+    this.ctx.waitUntil(task);
+  }
+
   persistCheckpoint(options = {}) {
     if (!this.authority) return Promise.resolve(false);
     const force = options.force === true;
@@ -417,8 +450,9 @@ export class MultiplayerRoom {
       this.checkpointQueued = this.checkpointQueued || force;
       return this.checkpointWrite;
     }
+    const startedAt = Date.now();
     const serialized = this.authority.simulation.serialize();
-    this.checkpointWrite = this.ctx.storage.put('checkpoint', {
+    const checkpoint = {
       version: 2,
       serialized,
       checksum: telemetryIndex(serialized),
@@ -429,7 +463,12 @@ export class MultiplayerRoom {
       status: this.authority.simulation.state.status,
       connectedPlayers: this.authority.playerIdByPeer.size,
       updatedAt: Date.now(),
-    }).then(() => {
+    };
+    this.checkpointStartedAt = startedAt;
+    this.checkpointStartedTick = tick;
+    let succeeded = false;
+    this.checkpointWrite = this.ctx.storage.put('checkpoint', checkpoint).then(() => {
+      succeeded = true;
       this.lastCheckpointTick = Math.max(this.lastCheckpointTick, tick);
       this.lastCheckpointRevision = Math.max(this.lastCheckpointRevision, persistenceRevision);
       return true;
@@ -437,13 +476,25 @@ export class MultiplayerRoom {
       this.tickMetrics.checkpointFailures += 1;
       throw error;
     }).finally(() => {
+      // Preparation plus put() promise resolution, which may only buffer the
+      // write. The diagnostic checkpoint-flush event observes disk completion.
+      const completionMs = Math.max(0, Date.now() - startedAt);
+      this.tickMetrics.maxCheckpointCompletionMs = Math.max(Number(this.tickMetrics.maxCheckpointCompletionMs) || 0, completionMs);
+      this.recordTiming?.('checkpoint', {
+        tick, startedAt, completionMs, forced: force, succeeded,
+        completionKind: 'write-buffer',
+        serializedChars: serialized.length, persistenceRevision,
+      });
       this.checkpointWrite = null;
+      this.checkpointStartedAt = null;
+      this.checkpointStartedTick = null;
       if (this.checkpointQueued) {
         this.checkpointQueued = false;
         const followUp = this.persistCheckpoint({ force: true });
         this.ctx.waitUntil(followUp);
       }
     });
+    this.observeCheckpointFlush?.({ tick, startedAt, forced: force, serializedChars: serialized.length, persistenceRevision });
     this.ctx.waitUntil(this.checkpointWrite);
     return this.checkpointWrite;
   }
@@ -643,6 +694,14 @@ export class MultiplayerRoom {
       const now = Date.now();
       if (now < this.nextTickAt) return;
       const driftMs = Math.max(0, now - this.nextTickAt);
+      if (driftMs >= ROOM_TICK_INTERVAL_MS) {
+        this.recordTiming?.('tick-delay', {
+          tick: this.authority.simulation.state.tick, expectedAt: this.nextTickAt, driftMs,
+          checkpointPending: !!this.checkpointWrite,
+          checkpointTick: this.checkpointWrite ? this.checkpointStartedTick : null,
+          checkpointPendingMs: this.checkpointWrite ? Math.max(0, now - this.checkpointStartedAt) : 0,
+        });
+      }
       const dueTicks = 1 + Math.floor(driftMs / ROOM_TICK_INTERVAL_MS);
       const tickCount = Math.min(MAX_TICK_CATCH_UP_STEPS, dueTicks);
       this.tickMetrics.ticks += tickCount;
@@ -660,6 +719,8 @@ export class MultiplayerRoom {
       const previousRevision = Number(this.authority.simulation.state.runServices?.saveRevision || 0);
       const workStartedAt = performance.now();
       this.authority.step(tickCount);
+      // Useful in local profiles; production Workers clocks can remain frozen
+      // through synchronous work. A zero here is not a CPU-time measurement.
       const tickWorkMs = performance.now() - workStartedAt;
       this.tickMetrics.tickWorkMs += tickWorkMs;
       this.tickMetrics.maxTickWorkMs = Math.max(this.tickMetrics.maxTickWorkMs, tickWorkMs);
@@ -730,6 +791,7 @@ export class MultiplayerRoom {
           Object.keys(state?.enemies || {}).length,
           Object.keys(state?.projectiles || {}).length,
           Object.keys(state?.abilityEntities || {}).length,
+          Number(this.tickMetrics.maxCheckpointCompletionMs || 0),
         ],
         indexes: [telemetryIndex(this.roomCode)],
       });
@@ -740,6 +802,7 @@ export class MultiplayerRoom {
       this.tickMetrics.maxTickWorkMs = 0;
       this.tickMetrics.tickWorkSamples = 0;
       this.tickMetrics.checkpointFailures = 0;
+      this.tickMetrics.maxCheckpointCompletionMs = 0;
       this.transport.metrics.coalescedSnapshots = 0;
       this.transport.metrics.slowClientDisconnects = 0;
       this.transport.metrics.maxBufferedBytes = 0;

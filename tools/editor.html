@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>NeoNyke Sprite Editor</title>
+  <meta name="description" content="Edit NEO NYKE sprites with the live game renderer.">
+  <link rel="icon" href="../assets/icons/icon-96x96.png">
   <style>
     html, body {
       width: 100%;
@@ -12,6 +14,10 @@
       overflow: hidden;
       background: #05070f;
     }
+
+    body { display: grid; grid-template-rows: 40px minmax(0, 1fr); }
+    h1 { margin: 0; padding: 10px 14px; color: #dcecf2; font: 700 16px system-ui; }
+    main { min-height: 0; }
 
     iframe {
       display: block;
@@ -23,9 +29,12 @@
   </style>
 </head>
 <body>
+  <header><h1>NEO NYKE Sprite Editor</h1></header>
+  <main>
   <!-- The editor uses the real game runtime so atlas rebuilds and live previews
        behave exactly as they do in-game. The query flag opens the editor as
        soon as the runtime is ready and strips away the underlying menu. -->
   <iframe src="/index.html?sprite-editor=standalone" title="NeoNyke Sprite Editor"></iframe>
+  </main>
 </body>
 </html>

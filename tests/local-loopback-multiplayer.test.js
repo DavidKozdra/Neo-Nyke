@@ -803,6 +803,13 @@ describe('protocol-driven local multiplayer session', () => {
     expect(clientA.state.beamStruggles).toEqual({});
     expect(clientA.pendingSnapshotResync).toBe(false);
     expect(clientA.diagnostics.resyncRequests).toBe(0);
+    // A rebase must not share mutable state with an acknowledged baseline.
+    const savedBaseline = clientA.snapshotStateHistory.get(0);
+    const savedFloor = JSON.stringify(savedBaseline.floorState);
+    clientA.state.players[playerId].x += 99;
+    clientA.state.floorState.currentRoomId = 'changed-after-rebase';
+    expect(savedBaseline.players[playerId].x).toBe(baselineX);
+    expect(JSON.stringify(savedBaseline.floorState)).toBe(savedFloor);
   });
 
   test('packs steady-state local-room projectile transforms and restores them on the client', async () => {

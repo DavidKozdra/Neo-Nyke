@@ -187,7 +187,7 @@
         '--menu-border-strong':   'rgba(101,217,232,.78)',
         '--menu-text':            '#e6ddc7',
         '--menu-text-muted':      '#a7a08f',
-        '--menu-text-soft':       '#7f827b',
+        '--menu-text-soft':       '#a1a49a',
         '--menu-accent':          '#65d9e8',
         '--menu-accent-strong':   '#d2fbff',
         '--menu-glow':            'rgba(101,217,232,.18)',
@@ -325,8 +325,8 @@
       row.className = 'theme-var-row';
       const hexVal = resolveColor(customThemeVars[key] || '#888888');
       row.innerHTML =
-        `<label class="theme-var-label">${label}</label>` +
-        `<input type="color" class="theme-var-picker" data-var="${key}" value="${hexVal}">` +
+        `<label class="theme-var-label" for="theme-${key}">${label}</label>` +
+        `<input type="color" id="theme-${key}" class="theme-var-picker" data-var="${key}" value="${hexVal}">` +
         `<span class="theme-var-hex">${hexVal}</span>`;
       row.querySelector('.theme-var-picker').addEventListener('input', e => {
         const hex = e.target.value;
@@ -591,6 +591,7 @@
   const SettingsUIManagerCtor = window.KozEngine?.UI?.uiManager?.UIManager || window.UIManager || null;
   const settingsUi = SettingsUIManagerCtor ? new SettingsUIManagerCtor({ autoRuntimeInit: false }) : null;
   let settingsOpen = false;
+  let settingsReturnFocus = null;
 
   if (settingsUi && typeof settingsUi.registerScreen === 'function') {
     const modalScreen = {
@@ -631,6 +632,7 @@
   window.addEventListener('neo-view-mode-changed', syncViewModeButtons);
 
   function openSettings() {
+    settingsReturnFocus = document.activeElement;
     window.Neo?.mountLazyPanel?.('settingsModal');
     stopListening();
     refreshGamepadStatus();
@@ -647,6 +649,7 @@
       modal.classList.remove('hidden');
       modal.style.pointerEvents = 'auto';
     }
+    document.getElementById('settingsClose')?.focus();
   }
 
   function closeSettings() {
@@ -660,7 +663,22 @@
       modal.style.pointerEvents = '';
       save();
     }
+    if (settingsReturnFocus?.isConnected) settingsReturnFocus.focus?.();
+    settingsReturnFocus = null;
   }
+
+  modal.addEventListener('keydown', event => {
+    if (event.key !== 'Tab' || !settingsOpen) return;
+    const controls = Array.from(modal.querySelectorAll('button, input, select, textarea, a[href], [tabindex]'))
+      .filter(el => !el.disabled && el.tabIndex >= 0 && el.getClientRects().length);
+    const first = controls[0], last = controls.at(-1);
+    if (!first) return;
+    if (event.shiftKey && (document.activeElement === first || !modal.contains(document.activeElement))) {
+      event.preventDefault(); last.focus();
+    } else if (!event.shiftKey && (document.activeElement === last || !modal.contains(document.activeElement))) {
+      event.preventDefault(); first.focus();
+    }
+  });
 
   document.getElementById('settingsBtn').addEventListener('click', openSettings);
   document.getElementById('settingsClose').addEventListener('click', closeSettings);
@@ -1353,6 +1371,9 @@
       const entry = hudElements[el.key] || {};
       const hidden = entry.visible === false;
       box.classList.toggle('hud-preview-box--hidden', hidden);
+      const visibilityButton = box.querySelector('.hud-preview-eye');
+      visibilityButton?.setAttribute('aria-label', `Show ${el.label}`);
+      visibilityButton?.setAttribute('aria-pressed', hidden ? 'false' : 'true');
       // Compose the per-element scale + offset onto whatever centering transform
       // the anchor already applies, so the box moves/grows like the real widget.
       // Stats and actions include their fixed live HUD multipliers here too.
@@ -1374,12 +1395,24 @@
       box.style.transform = sizedFromLiveBounds
         ? 'none'
         : sizedFromCanvasBounds ? `${base}${nudge}` : `${base}${nudge}scale(${scale})`;
+      // Preview widgets shrink to fit mobile. Keep their controls at usable
+      // screen size instead of shrinking the hit areas along with the artwork.
+      box.style.setProperty('--hud-preview-control-scale', String(sizedFromLiveBounds || sizedFromCanvasBounds ? 1 : 1 / Math.max(0.01, scale)));
       const widget = box.querySelector('.hud-preview-widget');
       if (widget) {
         widget.style.setProperty('transform', sizedFromLiveBounds ? `scale(${scale})` : 'none', 'important');
         widget.style.setProperty('transform-origin', 'center', 'important');
       }
     });
+    const selectedKey = document.getElementById('hudPreviewElement')?.value;
+    const visibility = document.getElementById('hudPreviewVisibility');
+    const selected = HUD_ELEMENTS.find(el => el.key === selectedKey);
+    if (visibility && selected) {
+      const shown = hudElements[selectedKey]?.visible !== false;
+      visibility.textContent = shown ? 'Shown' : 'Hidden';
+      visibility.setAttribute('aria-label', `Show ${selected.label}`);
+      visibility.setAttribute('aria-pressed', String(shown));
+    }
   }
 
   let hudOverlapCorrectionRaf = null;
@@ -1842,6 +1875,35 @@
     save();
   });
 
+  const overlayReturnFocus = new WeakMap();
+  function focusOverlay(overlay, closeId) {
+    if (!overlayReturnFocus.has(overlay)) overlayReturnFocus.set(overlay, document.activeElement);
+    document.getElementById(closeId)?.focus();
+  }
+  function restoreOverlayFocus(overlay) {
+    const previous = overlayReturnFocus.get(overlay);
+    overlayReturnFocus.delete(overlay);
+    if (previous?.isConnected) previous.focus?.();
+  }
+  function bindOverlayKeyboard(id, close) {
+    document.getElementById(id)?.addEventListener('keydown', event => {
+      const overlay = event.currentTarget;
+      if (event.key === 'Escape') {
+        event.preventDefault(); event.stopPropagation(); close(); return;
+      }
+      if (event.key !== 'Tab') return;
+      const controls = Array.from(overlay.querySelectorAll('button, input, select, textarea, a[href], [tabindex]'))
+        .filter(el => !el.disabled && el.tabIndex >= 0 && el.getClientRects().length);
+      const first = controls[0], last = controls.at(-1);
+      if (!first) return;
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault(); last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault(); first.focus();
+      }
+    });
+  }
+
   function openHudLayoutEditor() {
     window.Neo?.mountLazyPanel?.('hudPreviewOverlay');
     const overlay = document.getElementById('hudPreviewOverlay');
@@ -1853,6 +1915,7 @@
     // the boxes sync to the correct scale on open instead of waiting for a resize.
     overlay.classList.remove('hidden');
     overlay.setAttribute('aria-hidden', 'false');
+    focusOverlay(overlay, 'hudPreviewClose');
     refreshHudPreviewBoxes();
     // Do not auto-solve overlaps here. That routine changes saved offsets and
     // scales, which made the preview silently resize the live HUD just by opening.
@@ -1864,6 +1927,7 @@
     if (!overlay) return;
     overlay.classList.add('hidden');
     overlay.setAttribute('aria-hidden', 'true');
+    restoreOverlayFocus(overlay);
     // If the tutorial opened this editor as its HUD step, closing ("Done")
     // counts as finishing the step and advances the tutorial.
     if (window.Neo?.tutorialController?.getLiveStepId?.() === 'hud_layout') {
@@ -1876,6 +1940,7 @@
   window.NeoSettings.isHudLayoutEditorOpen = () =>
     !document.getElementById('hudPreviewOverlay')?.classList.contains('hidden');
   document.getElementById('hudPreviewClose')?.addEventListener('click', hudPreviewClose);
+  bindOverlayKeyboard('hudPreviewOverlay', hudPreviewClose);
   document.getElementById('hudPreviewOverlay')?.addEventListener('click', e => {
     if (e.target.id === 'hudPreviewOverlay') hudPreviewClose();
   });
@@ -1948,6 +2013,7 @@
     refreshGamepadMapperActions();
     overlay.classList.remove('hidden');
     overlay.setAttribute('aria-hidden', 'false');
+    focusOverlay(overlay, 'gamepadMapperClose');
     if (!gamepadMapperRaf) gamepadMapperRaf = requestAnimationFrame(pollGamepadMapper);
   });
   const gamepadMapperClose = () => {
@@ -1955,11 +2021,33 @@
     if (!overlay) return;
     overlay.classList.add('hidden');
     overlay.setAttribute('aria-hidden', 'true');
+    restoreOverlayFocus(overlay);
     if (gamepadMapperRaf) { cancelAnimationFrame(gamepadMapperRaf); gamepadMapperRaf = null; }
   };
   document.getElementById('gamepadMapperClose')?.addEventListener('click', gamepadMapperClose);
+  bindOverlayKeyboard('gamepadMapperOverlay', gamepadMapperClose);
   document.getElementById('gamepadMapperOverlay')?.addEventListener('click', e => {
     if (e.target.id === 'gamepadMapperOverlay') gamepadMapperClose();
+  });
+
+  function toggleHudElementVisibility(key) {
+    if (!hudElements[key]) return;
+    hudElements[key].visible = hudElements[key].visible === false;
+    applyHudElements();
+    refreshHudElementRow(key);
+    refreshHudPreviewBoxes();
+    save();
+  }
+  const hudPreviewElement = document.getElementById('hudPreviewElement');
+  HUD_ELEMENTS.forEach(el => {
+    if (!hudPreviewElement) return;
+    const option = document.createElement('option');
+    option.value = el.key; option.textContent = el.label;
+    hudPreviewElement.appendChild(option);
+  });
+  hudPreviewElement?.addEventListener('change', refreshHudPreviewBoxes);
+  document.getElementById('hudPreviewVisibility')?.addEventListener('click', () => {
+    toggleHudElementVisibility(hudPreviewElement?.value);
   });
 
   function setHudElementOffset(key, x, y) {
@@ -2012,13 +2100,7 @@
       const toggleVisibility = e => {
         e.preventDefault();
         e.stopPropagation();
-        const key = box.dataset.preview;
-        if (!hudElements[key]) return;
-        hudElements[key].visible = hudElements[key].visible === false;
-        applyHudElements();
-        refreshHudElementRow(key);
-        refreshHudPreviewBoxes();
-        save();
+        toggleHudElementVisibility(box.dataset.preview);
       };
       // Stop pointer events from starting a drag/resize on the box underneath.
       eye.addEventListener('pointerdown', e => e.stopPropagation());

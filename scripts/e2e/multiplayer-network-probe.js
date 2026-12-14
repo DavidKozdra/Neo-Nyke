@@ -5,6 +5,12 @@
 function installNetworkProbe({ index = 0 } = {}) {
   const session = globalThis.Neo.gameSession;
   const client = session.client;
+  const diagnosticsAlreadyEnabled = client.diagnostics?.enabled === true;
+  if (!diagnosticsAlreadyEnabled) {
+    // Enable the existing protocol marker so production Worker timing logs can
+    // be correlated with this browser. This does not display the debug overlay.
+    client.setDiagnostics(true, globalThis.crypto?.randomUUID?.() || `audit-${index}-${Date.now()}`);
+  }
   const soak = globalThis.__multiplayerSoak;
   const now = () => performance.now();
   const startedAt = Date.now();
@@ -140,6 +146,7 @@ function installNetworkProbe({ index = 0 } = {}) {
     stop() {
       stopped = true; clearInterval(timer); observer?.disconnect(); unsubscribe?.();
       client._send = originalSend; client._onMessage = originalOnMessage; soak.setPhase = originalSetPhase;
+      if (!diagnosticsAlreadyEnabled) client.setDiagnostics(false);
     },
   };
 }

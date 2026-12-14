@@ -1,11 +1,15 @@
 const vm = require('node:vm');
 const { installNetworkProbe } = require('../scripts/e2e/multiplayer-network-probe');
+const { LocalMultiplayerClient } = require('../js/multiplayer/LocalMultiplayerSession');
 
-function fixture() {
+function fixture(diagnosticsEnabled = false) {
   let time = 0;
   let receive;
-  const client = { buildVersion: 'deployed', diagnostics: {}, _send: jest.fn(), _onMessage: jest.fn(),
-    lastAcknowledgedInput: -1 };
+  const client = { buildVersion: 'deployed',
+    diagnostics: { enabled: diagnosticsEnabled, diagnosticSessionId: diagnosticsEnabled ? 'existing-diagnostic-session' : null },
+    authorityPeerId: 'authority', setDiagnostics: LocalMultiplayerClient.prototype.setDiagnostics,
+    getDiagnostics: LocalMultiplayerClient.prototype.getDiagnostics,
+    _send: jest.fn(), _onMessage: jest.fn(), lastAcknowledgedInput: -1 };
   const session = { client, status: 'running', readState: () => ({ matchId: 'production-match' }),
     transport: { onMessage: callback => { receive = callback; return () => {}; }, socket: { readyState: 1 } } };
   const soak = { metrics: { phase: 'steady' }, setPhase(phase) { this.metrics.phase = phase; } };
@@ -15,6 +19,25 @@ function fixture() {
   return { client, soak, probe: context.__multiplayerNetworkProbe, at: value => { time = value; },
     receive: message => receive('authority', message) };
 }
+
+test('sends a diagnostic marker for server correlation and restores disabled diagnostics on stop', () => {
+  const f = fixture();
+  const id = f.probe.report().diagnosticSessionId;
+  expect(id.length).toBeGreaterThanOrEqual(8);
+  expect(f.client.diagnostics.enabled).toBe(true);
+  f.probe.stop();
+  expect(f.client._send).toHaveBeenNthCalledWith(1, 'DIAGNOSTIC_MARKER', { enabled: true, diagnosticSessionId: id });
+  expect(f.client._send).toHaveBeenLastCalledWith('DIAGNOSTIC_MARKER', { enabled: false, diagnosticSessionId: id });
+  expect(f.client.diagnostics.enabled).toBe(false);
+});
+
+test('preserves an existing diagnostic session when the measurement ends', () => {
+  const f = fixture(true);
+  expect(f.probe.report().diagnosticSessionId).toBe('existing-diagnostic-session');
+  f.probe.stop();
+  expect(f.client._send).not.toHaveBeenCalled();
+  expect(f.client.diagnostics).toMatchObject({ enabled: true, diagnosticSessionId: 'existing-diagnostic-session' });
+});
 
 test('correlates real action replies once and separates rejection timing', () => {
   const f = fixture();

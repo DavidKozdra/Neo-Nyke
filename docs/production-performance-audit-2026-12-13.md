@@ -2,6 +2,8 @@
 
 Target: https://neonyke.davidkozdra.workers.dev/
 
+This is the retained **v42 baseline**. The subsequent [version-gated production retest](production-performance-retest-2026-12-13.md) verifies v49 against all deployed asset hashes and confirms the credits optimization is live.
+
 The measured production path supports responsive local input and ordinary four-player authority cadence. The clearest initial-loading waste is hidden credits media and service-worker precaching of large artwork. Four software-rendered browsers on this machine substantially slow animation and also inflate application-level round-trip measurements. These results distinguish those costs; they do not establish worldwide latency or production capacity.
 
 ## Deployment and measurement scope

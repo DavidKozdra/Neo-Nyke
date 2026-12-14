@@ -4,15 +4,26 @@
 const fs = require('node:fs');
 const { chromium } = require('playwright');
 const { installNetworkProbe } = require('./e2e/multiplayer-network-probe');
+const { requireProductionVersion, observeAuthorityVersion, assertAuthorityVersion } = require('./verify-production-version');
 const baseUrl = String(process.argv[2] || 'http://127.0.0.1:8787').replace(/\/$/, '');
 const output = process.argv[3] || '/tmp/neonyke-production-input.json';
+const gpuMode = process.argv.find(arg => arg.startsWith('--gpu='))?.slice(6) || 'default';
+if (!['default', 'native'].includes(gpuMode)) throw new RangeError('--gpu must be default or native');
 
 async function main() {
-  const browser = await chromium.launch({ headless: true });
-  const report = { baseUrl, startedAt: new Date().toISOString(), errors: [], input: null };
+  const versionGate = process.argv.includes('--require-workspace-version') ? await requireProductionVersion(baseUrl) : null;
+  const browser = await chromium.launch({ headless: true, ...(gpuMode === 'native' ? {
+    channel: 'chromium', args: ['--enable-gpu', '--use-gl=angle', '--use-angle=gl'],
+  } : {}) });
+  const report = { baseUrl, gpuMode, startedAt: new Date().toISOString(), errors: [], input: null, versionGate };
   const contexts = [];
   const pages = [];
+  const authorityVersions = [];
   try {
+    const browserSession = await browser.newBrowserCDPSession();
+    const { gpu } = await browserSession.send('SystemInfo.getInfo');
+    report.browserGraphics = { devices: gpu.devices, features: gpu.featureStatus };
+    await browserSession.detach();
     for (let index = 0; index < 2; index += 1) {
       const context = await browser.newContext({ viewport: { width: 960, height: 720 }, serviceWorkers: 'block' });
       contexts.push(context);
@@ -21,6 +32,7 @@ async function main() {
         localStorage.setItem('neonyke:settings', JSON.stringify({ gameplay: { pauseOnBlur: false } }));
       }, `${baseUrl}/api/multiplayer`);
       const page = await context.newPage(); pages.push(page);
+      if (versionGate) authorityVersions.push(observeAuthorityVersion(page));
       page.on('pageerror', error => report.errors.push({ index, message: error.message }));
       await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
       await page.locator('#altModesBtn').click();
@@ -38,6 +50,7 @@ async function main() {
     await guest.locator('#multiplayerRoomCode').fill(report.roomCode);
     await guest.locator('#multiplayerJoinRoom').click();
     await guest.waitForFunction(() => Neo.gameSession?.status === 'waiting');
+    if (versionGate) versionGate.authorities = await Promise.all(pages.map((page, index) => assertAuthorityVersion(page, authorityVersions[index])));
     await host.locator('#coopLobbyPicker [data-char="princess"]').click();
     await guest.locator('#coopLobbyPicker [data-char="thorn_knight"]').click();
     await Promise.all(pages.map(page => page.locator('#coopLobbyReady').click()));

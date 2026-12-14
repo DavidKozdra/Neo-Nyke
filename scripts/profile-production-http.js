@@ -5,6 +5,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
+const { requireProductionVersion } = require('./verify-production-version');
 const baseUrl = String(process.argv[2] || 'https://neonyke.davidkozdra.workers.dev').replace(/\/$/, '');
 const output = process.argv[3] || '/tmp/neonyke-production-http.json';
 const sha256 = value => createHash('sha256').update(value).digest('hex');
@@ -20,7 +21,8 @@ async function request(pathname) {
 }
 
 async function main() {
-  const report = { startedAt: new Date().toISOString(), baseUrl, samples: {}, fingerprints: [] };
+  const versionGate = process.argv.includes('--require-workspace-version') ? await requireProductionVersion(baseUrl) : null;
+  const report = { startedAt: new Date().toISOString(), baseUrl, samples: {}, fingerprints: [], versionGate };
   const trace = await request('/cdn-cgi/trace');
   // Retain routing/protocol evidence; do not record the caller's IP address.
   report.edge = Object.fromEntries(trace.body.split('\n').filter(line => /^(colo|loc|http|tls)=/.test(line))

@@ -1,0 +1,35 @@
+/* Shared tool ergonomics. Artwork remains at its export resolution; only the
+   workspace changes shape on narrow screens. */
+.brand { margin: 0; font-size: 16px; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible,
+[tabindex]:focus-visible { outline: 2px solid var(--cyan, #5ce7f2); outline-offset: 3px; }
+aside { min-width: 0; }
+#characters.characters { min-height: 426px; }
+#characters.characters:has(.character img + span) { contain: layout; }
+#typeList { min-height: 463px; }
+body.cover-editor #characters { min-height: 210px; }
+#assetGrid { min-height: 250px; }
+
+@media (max-width: 760px) {
+  html, body { height: auto; min-height: 100%; overflow: auto; }
+  .app { height: auto; min-height: 100svh; grid-template-rows: auto 1fr; }
+  header, .topbar { flex-wrap: wrap; gap: 10px; }
+  header .brand { width: 100%; white-space: normal; font-size: 14px; }
+  header .spacer { display: none; }
+  main, main.workspace { display: flex; flex-direction: column; min-width: 0; }
+  main > aside { overflow: visible; border: 0; }
+  main > .stage, main > .stage-shell {
+    order: -1; height: 400px; min-height: 280px; max-height: 60svh;
+    flex: 0 0 auto; width: 100%;
+  }
+  #portrait { width: min(80vw, 340px); height: min(80vw, 340px); }
+  #stageCanvas { width: calc(100% - 28px); height: auto; object-fit: contain; }
+  .status { max-width: calc(100% - 24px); }
+  .safe-note { display: none; }
+  .characters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #characters.characters { min-height: 210px; }
+  body.cover-editor #characters { min-height: 286px; }
+  .types, .presets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #typeList { min-height: 229px; }
+  button, input[type=number], input[type=text], select { min-height: 40px; }
+}

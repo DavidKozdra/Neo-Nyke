@@ -74,7 +74,8 @@
 
   function apply(root = document) {
     root.querySelectorAll('[data-i18n]').forEach(el => {
-      el.textContent = translate(el.dataset.i18n);
+      const text = translate(el.dataset.i18n);
+      if (el.textContent !== text) el.textContent = text;
     });
     root.querySelectorAll('[data-i18n-aria-label]').forEach(el => {
       el.setAttribute('aria-label', translate(el.dataset.i18nAriaLabel));
@@ -86,9 +87,12 @@
     if (!walkerRoot) return;
     const walker = document.createTreeWalker(walkerRoot, NodeFilter.SHOW_TEXT, {
       acceptNode(node) {
+        // Most nodes are whitespace or game data. Avoid walking their ancestor
+        // chains when there is no translation to apply.
+        if (!baseTextNodes.has(node) && !sourceTextKey(node.nodeValue)) return NodeFilter.FILTER_SKIP;
         const parent = node.parentElement;
         if (!parent || parent.closest('script, style, textarea, input, select, option')) return NodeFilter.FILTER_REJECT;
-        return baseTextNodes.has(node) || sourceTextKey(node.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+        return NodeFilter.FILTER_ACCEPT;
       },
     });
     const nodes = [];
@@ -97,7 +101,10 @@
       const baseText = baseTextNodes.get(node) || node.nodeValue.trim();
       if (!baseTextNodes.has(node)) baseTextNodes.set(node, baseText);
       const key = sourceTextKey(baseText);
-      if (key) node.nodeValue = node.nodeValue.replace(node.nodeValue.trim(), translate(key));
+      if (key) {
+        const text = node.nodeValue.replace(node.nodeValue.trim(), translate(key));
+        if (node.nodeValue !== text) node.nodeValue = text;
+      }
     });
   }
 

@@ -33,6 +33,24 @@ async function runNetworkScenarios({ host, guest, server, check }) {
     await guest.locator('#multiplayerRoomCode').fill(code);
     await guest.locator('#multiplayerJoinRoom').click();
     await guest.waitForFunction(() => Neo.gameSession?.snapshot().status === 'waiting');
+    const focusedHero = await host.locator('#coopLobbyPicker [aria-pressed="true"]').elementHandle();
+    await focusedHero.focus();
+    await guest.locator('#coopLobbyPicker [data-char="gelleh"]').click();
+    await host.waitForFunction(() => {
+      const session = Neo.gameSession;
+      return session.client.lobbyState.members.some(member => member.playerId !== session.playerId && member.characterKey === 'gelleh');
+    });
+    assert.equal(await focusedHero.evaluate(card => card.isConnected && document.activeElement === card), true,
+      'another player choosing a hero must preserve the focused picker button');
+    const princess = host.locator('#coopLobbyPicker [data-char="princess"]');
+    await princess.focus();
+    await princess.press('Enter');
+    await host.waitForFunction(() => {
+      const session = Neo.gameSession;
+      return session.client.lobbyState.members.find(member => member.playerId === session.playerId)?.characterKey === 'princess';
+    });
+    assert.equal(await princess.evaluate(card => document.activeElement === card && card.getAttribute('aria-pressed') === 'true'), true,
+      'keyboard hero selection must preserve focus after authority confirmation');
     for (const page of [host, guest]) await page.locator('#coopLobbyPicker [data-char="thorn_knight"]').click();
     await Promise.all([host, guest].map(page => page.locator('#coopLobbyReady').click()));
     for (const page of [host, guest]) {
@@ -44,7 +62,7 @@ async function runNetworkScenarios({ host, guest, server, check }) {
     hostId = await host.evaluate(() => Neo.gameSession.snapshot().playerId);
     authority = server.rooms.get(code).authority;
     assert.equal(Object.keys(authority.simulation.state.players).length, 2);
-    return { room: code, players: 2, transport: 'real WebSocket', authority: 'LocalMultiplayerAuthority' };
+    return { room: code, players: 2, transport: 'real WebSocket', authority: 'LocalMultiplayerAuthority', pickerFocusPreserved: true };
   });
   if (!authority) throw new Error('Multiplayer lobby setup failed');
   const state = authority.simulation.state;
@@ -92,6 +110,15 @@ async function runNetworkScenarios({ host, guest, server, check }) {
       authority.recentStateByTick.clear();
       configure(player(), enemy());
     }));
+    await waitForPresentedPlayer();
+  }
+
+  async function waitForPresentedPlayer() {
+    // Fixtures can teleport the authority while the browser is still smoothing
+    // its previous position. Aim only once the actual rendered hero catches up.
+    await host.waitForFunction(expected => Neo.player?.roomId === expected.roomId
+      && Math.hypot(Neo.player.x - expected.x, Neo.player.y - expected.y) < 1,
+    { x: player().x, y: player().y, roomId: player().roomId });
   }
 
   async function step(ticks = 1) { await publish(() => server.step(code, ticks)); }
@@ -100,6 +127,15 @@ async function runNetworkScenarios({ host, guest, server, check }) {
     await until(() => authority.pendingActions[hostId]?.some(item => item.action === action), `${action} arriving over WebSocket`);
   }
   async function aimAtEnemy() {
+    await host.evaluate(() => { globalThis.__networkE2EAimCamera = null; });
+    await host.waitForFunction(() => {
+      const camera = Neo.multiplayerGameView.camera;
+      const previous = globalThis.__networkE2EAimCamera;
+      const stable = previous && Math.hypot(camera.x - previous.x, camera.y - previous.y) < 0.25
+        ? previous.stable + 1 : 0;
+      globalThis.__networkE2EAimCamera = { x: camera.x, y: camera.y, stable };
+      return stable >= 3;
+    });
     const position = await host.evaluate(id => {
       const target = Neo.gameSession.snapshot().gameState.enemies[id];
       const view = Neo.multiplayerGameView;
@@ -211,6 +247,11 @@ async function runNetworkScenarios({ host, guest, server, check }) {
     await dash();
     const originalTimers = [...player().moveChargeState.dash.timers];
     assert.equal(player().moveChargeState.dash.charges, 0);
+    // The harness advances authority time manually. Finish the real dash
+    // before positioning a melee target; otherwise wall-clock prediction can
+    // move past a target while the authority is frozen mid-dash.
+    await step(Math.max(1, player().dashUntilTick - state.tick + 1));
+    await waitForPresentedPlayer();
     await publish(() => server.fixture(code, () => {
       Object.assign(enemy(), { health: 1, hp: 1, x: player().x + 35, y: player().y });
     }));

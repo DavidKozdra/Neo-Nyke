@@ -158,7 +158,7 @@
 
 
     #creditsStudio {
-      color: magenta;
+      color: #ff9cf4;
     }
 
     #creditsStudio:hover {
@@ -167,7 +167,7 @@
     }
 
         #creditsStudio:active {
-      color: magenta;
+      color: #ff9cf4;
 
       font-size: 2em;  
     }
@@ -183,6 +183,7 @@
   <link rel="stylesheet" href="css/menu-tabs.css">
 </head>
 <body>
+<main id="app" aria-label="NEO NYKE">
 
 <div id="bootLoading" class="boot-loading" role="status" aria-live="polite">
   <div class="boot-loading__box">
@@ -288,7 +289,7 @@
       <div class="treasure-collapse-hud__bar"><i id="treasureCollapseFill"></i></div>
     </div>
   </div>
-  <div id="equipmentSlots" class="equipment-slots hidden" aria-hidden="true" aria-label="Tool slots">
+  <div id="equipmentSlots" class="equipment-slots hidden" role="group" aria-hidden="true" aria-label="Tool slots">
     <button class="equip-slot is-empty" type="button" data-equip-slot="0" data-equip-key="1" aria-hidden="true" tabindex="-1">
       <span class="equip-slot__key">1</span>
       <canvas class="equip-slot__icon" width="36" height="36" aria-hidden="true"></canvas>
@@ -901,7 +902,7 @@
   <section id="runHistoryPanel" class="panel-shell rh-panel hidden" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="runHistoryPanelTitle">
     <div class="rh-head">
       <div class="rh-head-left">
-        <span class="rh-title" id="runHistoryPanelTitle">ARCHIVE</span>
+        <h2 class="rh-title" id="runHistoryPanelTitle">ARCHIVE</h2>
         <div class="rh-view-tabs" role="tablist" aria-label="Archive sections">
           <button id="rhViewRunsTab" class="rh-view-tab" data-view="runs" type="button" role="tab" aria-selected="false"><canvas class="menu-tab-icon" data-inv-ui-icon="mode-resume" width="24" height="24" aria-hidden="true"></canvas><span>Runs</span></button>
           <button id="rhViewAchievementsTab" class="rh-view-tab" data-view="achievements" type="button" role="tab" aria-selected="false"><canvas class="menu-tab-icon" data-inv-ui-icon="tab-achievements" width="24" height="24" aria-hidden="true"></canvas><span>Achievements</span></button>
@@ -915,7 +916,7 @@
     <div id="runHistoryEmpty" class="rh-empty hidden">No completed runs yet.</div>
     <div class="rh-body">
       <div class="rh-rail">
-        <div class="rh-mode-tabs" role="tablist" aria-label="Run mode filter">
+        <div class="rh-mode-tabs" role="group" aria-label="Run mode filter">
           <button class="rh-mode-tab active" data-mode="all" type="button">All</button>
           <button class="rh-mode-tab" data-mode="normal" type="button">Normal</button>
           <button class="rh-mode-tab" data-mode="story" type="button">Campaign</button>
@@ -934,15 +935,15 @@
       </div>
       <div class="rh-detail">
         <div id="runHistoryHero"></div>
-        <div class="rh-tabs" role="tablist">
+        <div class="rh-tabs" role="tablist" aria-label="Run details">
           <button class="rh-tab active" data-tab="stats" type="button">Stats</button>
           <button class="rh-tab" data-tab="items" type="button">Items</button>
           <button class="rh-tab" data-tab="moves" type="button">Moves</button>
         </div>
-        <div id="runHistoryTabPanel" class="rh-tabpanel"></div>
+        <div id="runHistoryTabPanel" class="rh-tabpanel" role="tabpanel"></div>
       </div>
     </div>
-    <div id="achievementsList" class="ach-grid hidden"></div>
+    <div id="achievementsList" class="ach-grid hidden" tabindex="0" aria-label="Achievements"></div>
     <div id="rhProfilePanel" class="rh-profile hidden">
       <div class="rh-profile-row"><span class="rh-profile-label">Bank</span><b id="rhBankCoins">0</b></div>
       <div class="rh-profile-row"><span class="rh-profile-label">Loop Crystals</span><b id="rhLoopCount">0</b></div>
@@ -1112,7 +1113,7 @@
   <!-- Alt Modes panel (slides in over main menu) -->
   <section id="altModesPanel" class="panel-shell altmodes-panel hidden" aria-hidden="true">
     <div class="altmodes-head">
-      <span class="altmodes-title">ALT MODES</span>
+      <h2 class="altmodes-title">ALT MODES</h2>
       <button id="altModesClose" class="panel-close" aria-label="Close alt modes">X</button>
     </div>
     <div class="altmodes-tabs" role="tablist" aria-label="Alternate mode categories">
@@ -1411,6 +1412,7 @@
     <div class="credits__hero">
       <div class="credits__title">
         <h1 class="sr-only">NEO - NYKE — DUNGEON GOD</h1>
+        <h2 class="sr-only">Credits</h2>
         <div id="creditsMenuLetters" class="menu-letters" aria-hidden="true"></div>
         <div id="creditsMenuSubtitle" class="menu-subtitle-flash" aria-hidden="true">DUNGEON OF GOD</div>
       </div>
@@ -2112,7 +2114,7 @@
             <button id="customSpriteUndo" class="sandbox-mini-btn" type="button" disabled>Undo</button>
             <button id="customSpriteRedo" class="sandbox-mini-btn" type="button" disabled>Redo</button>
           </div>
-          <div class="custom-sprite-stage" tabindex="0" aria-label="Editable custom character animation row">
+          <div class="custom-sprite-stage" role="region" tabindex="0" aria-label="Editable custom character animation row">
             <canvas id="customSpriteCanvas" class="custom-sprite-canvas" width="576" height="72"></canvas>
           </div>
           <div class="custom-sprite-footer">
@@ -2146,7 +2148,7 @@
     <div class="sandbox-panel__head">
       <div>
         <span class="sandbox-panel__kicker">DEVELOPER MODE</span>
-        <h3 class="sandbox-panel__title" id="spriteEditorTitle">SPRITE EDITOR</h3>
+      <h2 class="sandbox-panel__title" id="spriteEditorTitle">SPRITE EDITOR</h2>
       </div>
       <button id="spriteEditorClose" class="panel-close" aria-label="Close sprite editor">X</button>
     </div>
@@ -2273,11 +2275,11 @@
 </div>
 
 <!-- Settings modal -->
-<div id="settingsModal" class="modal-backdrop hidden">
+<div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
   <div class="modal-box">
     <button class="modal-close" id="settingsClose" aria-label="Close settings">×</button>
     <div class="settings-head">
-      <h2 class="screen-title">SETTINGS</h2>
+      <h2 class="screen-title" id="settingsTitle">SETTINGS</h2>
     </div>
 
     <!-- Body: side nav + panels -->
@@ -2306,11 +2308,11 @@
         </div>
         <div class="access-row controls-overlay-row">
           <div class="access-text">
-            <span class="access-label">On-screen controls</span>
+            <span class="access-label" id="touchControlsEnabledLabel">On-screen controls</span>
             <span class="access-desc">Show the touch joystick and action buttons during gameplay, including in Desktop profile.</span>
           </div>
           <label class="toggle">
-            <input type="checkbox" id="touchControlsEnabled">
+            <input type="checkbox" id="touchControlsEnabled" aria-labelledby="touchControlsEnabledLabel">
             <span class="toggle-track"><span class="toggle-thumb"></span></span>
           </label>
         </div>
@@ -2468,17 +2470,17 @@
       <h3 class="settings-group__title">Pausing</h3>
       <div class="access-row">
         <div class="access-text">
-          <span class="access-label">Pause in inventory</span>
+          <span class="access-label" id="gameplayPauseInventoryLabel">Pause in inventory</span>
           <span class="access-desc">Freeze gameplay while the inventory panel is open.</span>
         </div>
-        <label class="toggle"><input type="checkbox" id="gameplayPauseInventory"><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
+        <label class="toggle"><input type="checkbox" id="gameplayPauseInventory" aria-labelledby="gameplayPauseInventoryLabel"><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
       </div>
       <div class="access-row">
         <div class="access-text">
-          <span class="access-label">Pause on window unfocus</span>
+          <span class="access-label" id="gameplayPauseOnBlurLabel">Pause on window unfocus</span>
           <span class="access-desc">Pause the game when the window loses focus (e.g. switching tabs or apps).</span>
         </div>
-        <label class="toggle"><input type="checkbox" id="gameplayPauseOnBlur" checked><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
+        <label class="toggle"><input type="checkbox" id="gameplayPauseOnBlur" aria-labelledby="gameplayPauseOnBlurLabel" checked><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
       </div>
       </section>
       <section class="settings-group">
@@ -2495,34 +2497,34 @@
       </div>
       <div class="access-row">
         <div class="access-text">
-          <span class="access-label">Blood on hit</span>
+          <span class="access-label" id="gameplayBloodOnHitLabel">Blood on hit</span>
           <span class="access-desc">Makes every successful damage hit bloody.</span>
         </div>
-        <label class="toggle"><input type="checkbox" id="gameplayBloodOnHit" checked><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
+        <label class="toggle"><input type="checkbox" id="gameplayBloodOnHit" aria-labelledby="gameplayBloodOnHitLabel" checked><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
       </div>
       <div class="access-row">
         <div class="access-text">
-          <span class="access-label">Performance mode</span>
+          <span class="access-label" id="gameplayPerformanceModeLabel">Performance mode</span>
           <span class="access-desc">Caps total on-screen particles and trims heavy glow effects when the screen gets busy (e.g. holding the laser). Keeps the same look with far fewer frame drops. Recommended on.</span>
         </div>
-        <label class="toggle"><input type="checkbox" id="gameplayPerformanceMode" checked><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
+        <label class="toggle"><input type="checkbox" id="gameplayPerformanceMode" aria-labelledby="gameplayPerformanceModeLabel" checked><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
       </div>
       </section>
       <section class="settings-group">
       <h3 class="settings-group__title">Interface</h3>
       <div class="access-row">
         <div class="access-text">
-          <span class="access-label">Objective panel</span>
+          <span class="access-label" id="gameplayObjectivePanelLabel">Objective panel</span>
           <span class="access-desc">Shows the room objective tracker on the HUD. Turn off to hide it during play.</span>
         </div>
-        <label class="toggle"><input type="checkbox" id="gameplayObjectivePanel" checked><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
+        <label class="toggle"><input type="checkbox" id="gameplayObjectivePanel" aria-labelledby="gameplayObjectivePanelLabel" checked><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
       </div>
       <div class="access-row">
         <div class="access-text">
-          <span class="access-label">Cutscene auto-advance</span>
+          <span class="access-label" id="gameplayCutsceneAutoAdvanceLabel">Cutscene auto-advance</span>
           <span class="access-desc">Automatically advance cutscene dialogue after a short pause. Off by default so lines wait for a click or ENTER, giving you time to read.</span>
         </div>
-        <label class="toggle"><input type="checkbox" id="gameplayCutsceneAutoAdvance"><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
+        <label class="toggle"><input type="checkbox" id="gameplayCutsceneAutoAdvance" aria-labelledby="gameplayCutsceneAutoAdvanceLabel"><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
       </div>
       </section>
     </div>
@@ -2670,48 +2672,48 @@
       <h3 class="settings-group__title">Comfort</h3>
       <div class="access-row">
         <div class="access-text">
-          <span class="access-label">Reduce flashing</span>
+          <span class="access-label" id="accReduceFlashLabel">Reduce flashing</span>
           <span class="access-desc">Stops pulsing edge glow, hit flash, and CSS animations. Recommended for photosensitivity.</span>
         </div>
-        <label class="toggle"><input type="checkbox" id="accReduceFlash"><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
+        <label class="toggle"><input type="checkbox" id="accReduceFlash" aria-labelledby="accReduceFlashLabel"><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
       </div>
       <div class="access-row">
         <div class="access-text">
-          <span class="access-label">Reduce motion</span>
+          <span class="access-label" id="accReduceMotionLabel">Reduce motion</span>
           <span class="access-desc">Skips floor transition animations and portal pulse effects on the canvas.</span>
         </div>
-        <label class="toggle"><input type="checkbox" id="accReduceMotion"><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
+        <label class="toggle"><input type="checkbox" id="accReduceMotion" aria-labelledby="accReduceMotionLabel"><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
       </div>
       <div class="access-row">
         <div class="access-text">
-          <span class="access-label">Reduce particles</span>
+          <span class="access-label" id="accReduceParticlesLabel">Reduce particles</span>
           <span class="access-desc">Limits visual particle effects (sparks, text pop-ups). Improves performance on weak devices.</span>
         </div>
-        <label class="toggle"><input type="checkbox" id="accReduceParticles"><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
+        <label class="toggle"><input type="checkbox" id="accReduceParticles" aria-labelledby="accReduceParticlesLabel"><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
       </div>
       <div class="access-row">
         <div class="access-text">
-          <span class="access-label">Screen shake</span>
+          <span class="access-label" id="accScreenShakeLabel">Screen shake</span>
           <span class="access-desc">Camera shakes on hits and explosions. Disable if this causes discomfort.</span>
         </div>
-        <label class="toggle"><input type="checkbox" id="accScreenShake" checked><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
+        <label class="toggle"><input type="checkbox" id="accScreenShake" aria-labelledby="accScreenShakeLabel" checked><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
       </div>
       <div class="access-row">
         <div class="access-text">
-          <span class="access-label">Controller rumble</span>
+          <span class="access-label" id="accRumbleLabel">Controller rumble</span>
           <span class="access-desc">Vibrate the controller on hits and explosions. Chrome/Edge only; no effect without a supported gamepad.</span>
         </div>
-        <label class="toggle"><input type="checkbox" id="accRumble" checked><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
+        <label class="toggle"><input type="checkbox" id="accRumble" aria-labelledby="accRumbleLabel" checked><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
       </div>
       </section>
       <section class="settings-group">
       <h3 class="settings-group__title">Readability</h3>
       <div class="access-row">
         <div class="access-text">
-          <span class="access-label">High contrast HUD</span>
+          <span class="access-label" id="accHighContrastLabel">High contrast HUD</span>
           <span class="access-desc">Uses high-visibility colours for the health bar and HUD background.</span>
         </div>
-        <label class="toggle"><input type="checkbox" id="accHighContrast"><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
+        <label class="toggle"><input type="checkbox" id="accHighContrast" aria-labelledby="accHighContrastLabel"><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
       </div>
       <div class="access-row">
         <div class="access-text">
@@ -2860,6 +2862,11 @@
         <span class="equip-slot is-empty"><span class="equip-slot__key">J</span></span>
       </div>
     </div>
+  </div>
+  <div class="hud-preview-controls" id="hudPreviewControls">
+    <label for="hudPreviewElement">HUD widget</label>
+    <select id="hudPreviewElement"></select>
+    <button type="button" id="hudPreviewVisibility" aria-pressed="true">Shown</button>
   </div>
   <button type="button" class="hud-preview-close" id="hudPreviewClose">Done</button>
 </div>
@@ -3020,5 +3027,6 @@
     }
   });
 </script>
+</main>
 </body>
 </html>

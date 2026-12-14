@@ -4,7 +4,7 @@ const KOZ_PWA_CONFIG = {
   "critical": [
     {
       "url": "/",
-      "revision": "302b6b950d749edf529ab8401108bb4e621e15db01dca38d0706963c2bf2e401"
+      "revision": "8e6f3bc94e95699fb0388ad096421247a3f735aac9a06e49f2a2bb641c6b4bb9"
     },
     {
       "url": "/assets/fonts/PressStart2P-Latin.woff2",
@@ -416,7 +416,7 @@ const KOZ_PWA_CONFIG = {
     },
     {
       "url": "/css/style.css",
-      "revision": "1f9967c7305ded6123eecb629b2024bc5dc5923520f2134a56f5f0107287fc25"
+      "revision": "f8abc54527891aca7000f6a589dfcf58b157b6770b1112dacbcd9f16f64ee7d4"
     },
     {
       "url": "/css/theme-princess.css",
@@ -436,7 +436,7 @@ const KOZ_PWA_CONFIG = {
     },
     {
       "url": "/index.html",
-      "revision": "302b6b950d749edf529ab8401108bb4e621e15db01dca38d0706963c2bf2e401"
+      "revision": "8e6f3bc94e95699fb0388ad096421247a3f735aac9a06e49f2a2bb641c6b4bb9"
     },
     {
       "url": "/js/achievementManager.js",
@@ -596,7 +596,7 @@ const KOZ_PWA_CONFIG = {
     },
     {
       "url": "/js/i18n.js",
-      "revision": "7b635982278fe912fce4445f804362014fff7ce00eaace932064175b64ebb681"
+      "revision": "bed3e6afd6df8799a26d7d4462abaa82d9aefc965926f7ceca71261cc67492bf"
     },
     {
       "url": "/js/main.js",
@@ -616,7 +616,7 @@ const KOZ_PWA_CONFIG = {
     },
     {
       "url": "/js/multiplayer/LocalMultiplayerSession.js",
-      "revision": "25cf9cd3ed09f9721e6c0bb6e6489c0e65a0308ec56f3017fcfb9c40250293d0"
+      "revision": "f73c39a997dd3bbfa8543da60dc0829ff142b279313fc05d10c2a0277086a6a9"
     },
     {
       "url": "/js/multiplayer/MultiplayerInviteLink.js",
@@ -876,11 +876,11 @@ const KOZ_PWA_CONFIG = {
     },
     {
       "url": "/js/ui/controller.js",
-      "revision": "4d34b2268267dd4465a54dc3352a65d36c3ff6fc3a6dd7b1c158dcd6aa292e41"
+      "revision": "f403bca88e1d1395a2764d8b82bc1e1aac187a816975e2e669f4f440af1cb8eb"
     },
     {
       "url": "/js/ui/credits.js",
-      "revision": "f8902fd760e0ffe6c1285f45bad0b763d7a2b491b05c25292bff90dfa3ace6fb"
+      "revision": "194b3ff0b3ef00f880741847983dc9163061cdfca6998cc0e43a6f730f720326"
     },
     {
       "url": "/js/ui/custom-sprite-editor.js",
@@ -920,7 +920,7 @@ const KOZ_PWA_CONFIG = {
     },
     {
       "url": "/js/ui/settings-ui.js",
-      "revision": "6b7dd0028bb7096f75e02d28868acb1db1c69f26f32022ad9a1fd27908e22cab"
+      "revision": "49aa782b5623ebf6c8501ea4ebf38ec4b40b11ce4e2f62f429d0f7bd586aa8b3"
     },
     {
       "url": "/js/ui/sprite-editor.js",
@@ -1210,13 +1210,13 @@ const KOZ_PWA_CONFIG = {
   "warmOptionalOnInstall": false,
   "manifestSummary": {
     "entries": 299,
-    "bytes": 54352041,
+    "bytes": 54363293,
     "criticalEntries": 239,
-    "criticalBytes": 14002338,
+    "criticalBytes": 14013590,
     "optionalEntries": 60,
     "optionalBytes": 40349703
   },
-  "version": "dd55c15bbf63d8b2"
+  "version": "375cfaf2f5ccdb20"
 };
 
 importScripts("/js/vendor/koz-pwa-service-worker-runtime.js");

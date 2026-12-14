@@ -294,7 +294,9 @@
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'credits-gallery__item';
-      btn.setAttribute('role', 'listitem');
+      const item = document.createElement('div');
+      item.setAttribute('role', 'listitem');
+      item.appendChild(btn);
 
       const portraits = document.createElement('span');
       portraits.className = 'credits-gallery__portraits';
@@ -349,7 +351,7 @@
       }
       btn.appendChild(copy);
       btn.addEventListener('click', () => playScene(scene));
-      sceneList.appendChild(btn);
+      sceneList.appendChild(item);
     });
     drawGalleryPortraits();
     return true;
@@ -457,7 +459,9 @@
       btn.type = 'button';
       btn.className = 'jukebox__track';
       btn.dataset.trackId = track.id;
-      btn.setAttribute('role', 'listitem');
+      const item = document.createElement('div');
+      item.setAttribute('role', 'listitem');
+      item.appendChild(btn);
       const label = document.createElement('span');
       label.className = 'jukebox__track-title';
       label.textContent = track.title;
@@ -470,7 +474,7 @@
         btn.appendChild(tag);
       }
       btn.addEventListener('click', () => Neo.jukebox.play(track.id));
-      jukeboxList.appendChild(btn);
+      jukeboxList.appendChild(item);
     });
     jukeboxToggleBtn?.addEventListener('click', () => Neo.jukebox.toggle());
     jukeboxPrevBtn?.addEventListener('click', () => Neo.jukebox.prev());

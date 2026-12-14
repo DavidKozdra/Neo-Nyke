@@ -62,7 +62,7 @@ button, input, select, textarea {
   --menu-border-strong: rgba(101,217,232,.78);
   --menu-text: #e6ddc7;
   --menu-text-muted: #a7a08f;
-  --menu-text-soft: #7f827b;
+  --menu-text-soft: #a1a49a;
   --menu-accent: #65d9e8;
   --menu-accent-strong: #d2fbff;
   --menu-glow: rgba(101,217,232,.18);
@@ -2418,7 +2418,7 @@ body.render3d .player-status-row:not([hidden]) {
 }
 
 .special-room-card small {
-  color: var(--shop-cant-afford, #e05555);
+  color: #ffb4b4;
   font-size: calc(13px * var(--font-scale, 1));
   font-weight: 700;
 }
@@ -2438,7 +2438,7 @@ body.render3d .player-status-row:not([hidden]) {
 }
 
 .special-room-card.is-disabled {
-  opacity: .72;
+  border-style: dashed;
 }
 
 .special-room-result {
@@ -11924,10 +11924,14 @@ body.network-multiplayer-active #c {
 .sandbox-slider {
   -webkit-appearance: none;
   appearance: none;
-  height: 7px;
+  height: 28px;
   border-radius: 4px;
-  background: rgba(130, 196, 255, .22);
-  outline: none;
+  background: linear-gradient(rgba(130, 196, 255, .22), rgba(130, 196, 255, .22)) center / 100% 7px no-repeat;
+}
+
+.sandbox-slider:focus-visible {
+  outline: 2px solid #8dccff;
+  outline-offset: 2px;
 }
 
 .sandbox-slider::-webkit-slider-thumb {
@@ -13147,7 +13151,8 @@ body.network-multiplayer-active #c {
   background: rgba(10,8,22,0.94);
   border: 1px solid rgba(160,120,255,0.3);
   border-radius: 10px;
-  z-index: 60;
+  /* Keep service dialogs (22) and pause/results overlays above the toolbox. */
+  z-index: 21;
   font-size: 0.8rem;
   box-shadow: 0 4px 24px rgba(0,0,0,0.5);
 }
@@ -13512,7 +13517,7 @@ body.network-multiplayer-active #c {
 .ach-locked-badge {
   font-size: calc(9px * var(--font-scale, 1));
   letter-spacing: 1px;
-  color: rgba(160,170,190,0.5);
+  color: #a0aabe;
   font-weight: 600;
   margin-top: 3px;
   text-transform: uppercase;
@@ -15670,8 +15675,9 @@ body.network-multiplayer-active #c {
   position: absolute;
   top: -9px;
   right: -9px;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
+  transform: scale(var(--hud-preview-control-scale, 1));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -15688,6 +15694,29 @@ body.network-multiplayer-active #c {
   transition: opacity .12s linear, border-color .12s linear;
 }
 .hud-preview-eye:hover { opacity: 1; border-color: #fff; }
+.hud-preview-controls { display: none; }
+@media (max-width: 900px), (pointer: coarse) {
+  .hud-preview-eye { display: none; }
+  .hud-preview-controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 10px;
+    width: min(360px, calc(100vw - 32px));
+    color: var(--menu-text);
+  }
+  .hud-preview-controls label { grid-column: 1 / -1; font-size: 14px; }
+  .hud-preview-controls select,
+  .hud-preview-controls button {
+    min-height: 40px;
+    min-width: 0;
+    padding: 6px 12px;
+    color: var(--menu-text);
+    background: var(--menu-bg-deep);
+    border: 1px solid var(--menu-accent);
+    border-radius: 6px;
+    font: inherit;
+  }
+}
 /* The minimap/objectives/equipment boxes anchor their resize grip on the left,
    so move their eye to the opposite (right-inner) corner to avoid the body. */
 .hud-preview-box--objectives .hud-preview-eye,
@@ -15824,8 +15853,8 @@ body.network-multiplayer-active #c {
   .hud-preview-frame[data-preview-orientation="landscape"] .hud-preview-eye {
     top: -6px;
     right: -6px;
-    width: 18px;
-    height: 18px;
+    width: 28px;
+    height: 28px;
     border-width: 1px;
   }
 
@@ -17385,3 +17414,9 @@ body.network-multiplayer-active #c {
 .mods-tabs {
   overflow-y: hidden;
 }
+
+/* Accessible labels retain contrast in unselected menu states. */
+.stab .tab-icon { opacity: 1; }
+.rh-title, .altmodes-title { margin: 0; }
+.credits-gallery__list > [role="listitem"], .jukebox__list > [role="listitem"] { display: flex; min-width: 0; }
+.credits-gallery__list > [role="listitem"] > button, .jukebox__list > [role="listitem"] > button { width: 100%; }

@@ -9,15 +9,17 @@
 const { chromium } = require('playwright');
 const fs = require('node:fs');
 const { installNetworkProbe } = require('./e2e/multiplayer-network-probe');
+const { requireProductionVersion, observeAuthorityVersion, assertAuthorityVersion } = require('./verify-production-version');
 
 const baseUrl = String(process.argv[2] || 'http://127.0.0.1:8787').replace(/\/$/, '');
 const option = name => process.argv.slice(3).find(value => value.startsWith(`--${name}=`))?.slice(name.length + 3);
 const completeRun = process.argv.includes('--complete-run');
 const networkProfile = process.argv.includes('--network-profile');
+const requireWorkspaceVersion = process.argv.includes('--require-workspace-version');
 const seconds = Number(option('seconds') || process.env.NEONYKE_SOAK_SECONDS || (completeRun ? 600 : 180));
 const cpuProfilePath = option('cpu-profile') || process.env.NEONYKE_SOAK_CPU_PROFILE;
 const gpuMode = option('gpu') || 'default';
-if (!['default', 'disabled'].includes(gpuMode)) throw new RangeError('--gpu must be default or disabled');
+if (!['default', 'disabled', 'native'].includes(gpuMode)) throw new RangeError('--gpu must be default, disabled or native');
 const renderedClients = Number(option('render-clients') || 4);
 if (![1, 4].includes(renderedClients)) throw new RangeError('--render-clients must be 1 or 4');
 if (!Number.isFinite(seconds) || seconds < 30 || seconds > 1800) {
@@ -441,12 +443,15 @@ async function verifyNaturalResultsAndRematch(pages) {
 
 async function main() {
   const startedAt = new Date().toISOString();
-  const browser = await chromium.launch({ headless: true, args: [
+  const versionGate = requireWorkspaceVersion ? await requireProductionVersion(baseUrl) : null;
+  const browser = await chromium.launch({ headless: true, ...(gpuMode === 'native' ? { channel: 'chromium' } : {}), args: [
     '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
     ...(gpuMode === 'disabled' ? ['--disable-gpu'] : []),
+    ...(gpuMode === 'native' ? ['--enable-gpu', '--use-gl=angle', '--use-angle=gl'] : []),
   ] });
   const contexts = [];
   const pages = [];
+  const authorityVersions = [];
   const errors = [];
   const disruptions = [];
   const wire = Array.from({ length: 4 }, () => ({ receivedBytes: 0, sentBytes: 0, receivedFrames: 0, sentFrames: 0 }));
@@ -467,6 +472,7 @@ async function main() {
         localStorage.setItem('neonyke:settings', JSON.stringify({ gameplay: { pauseOnBlur: false } }));
       }, `${baseUrl}/api/multiplayer`);
       const page = await context.newPage();
+      if (requireWorkspaceVersion) authorityVersions.push(observeAuthorityVersion(page));
       if (networkProfile) page.on('websocket', socket => {
         const size = payload => Buffer.isBuffer(payload) ? payload.length : Buffer.byteLength(payload);
         socket.on('framereceived', frame => { wire[index].receivedBytes += size(frame.payload); wire[index].receivedFrames += 1; });
@@ -490,11 +496,17 @@ async function main() {
       await page.waitForFunction(() => globalThis.Neo?.gameSession?.status === 'waiting');
     }));
     await host.waitForFunction(() => globalThis.Neo.gameSession.snapshot().lobbyState.members.length === 4);
+    if (versionGate) versionGate.authorities = await Promise.all(pages.map((page, index) => assertAuthorityVersion(page, authorityVersions[index])));
     const characters = ['princess', 'gelleh', 'thorn_knight', 'metao'];
     await Promise.all(pages.map(async (page, index) => {
-      await page.locator(`#coopLobbyPicker [data-char="${characters[index]}"]`).click();
-      await page.locator('#coopLobbyReady').click();
+      const card = page.locator(`#coopLobbyPicker [data-char="${characters[index]}"]`);
+      if (await card.getAttribute('aria-pressed') !== 'true') await card.click();
+      await page.waitForFunction(character => {
+        const session = globalThis.Neo.gameSession;
+        return session.client.lobbyState?.members?.find(member => member.playerId === session.playerId)?.characterKey === character;
+      }, characters[index]);
     }));
+    await Promise.all(pages.map(page => page.locator('#coopLobbyReady').click()));
     await Promise.all(pages.map(page => page.waitForFunction(() => globalThis.Neo?.gameSession?.status === 'running'
       && globalThis.Neo.multiplayerGameView?.active, undefined, { timeout: 30000 })));
     const starts = await Promise.all(pages.map(page => page.evaluate(() => {
@@ -604,6 +616,7 @@ async function main() {
     report = { baseUrl, seconds, completeRun, gpuMode, renderedClients, browserGraphics, failure: error.message, disruptions, lifecycle, errors, clients: await Promise.all(pages.map(page => page.evaluate(() => globalThis.__multiplayerSoak?.report()).catch(() => null))) };
     process.exitCode = 1;
   } finally {
+    if (versionGate) report.versionGate = versionGate;
     report.startedAt = startedAt;
     report.finishedAt = new Date().toISOString();
     if (networkProfile) {

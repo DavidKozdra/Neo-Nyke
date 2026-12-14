@@ -223,6 +223,9 @@ async function startItemAuthorityServer(options = {}) {
         authority.pendingInputs[player.id] = { moveX: 0, moveY: 0, aimDirection: 0, buttons: 0 };
       }
       mutate(state, authority);
+      // Fixture teleports and replacements invalidate historical hit-test
+      // positions. Real gameplay rebuilds rewind history on subsequent ticks.
+      authority.recentStateByTick.clear();
       syncCampaignItemStats(state, { currentTick: state.tick });
       authority.sendFullCorrection();
       return state.snapshot();

@@ -753,18 +753,29 @@ export function createUIController(view) {
       // The hidden Knave stays out of the co-op picker until he's been found in
       // single-player, so the lobby never spoils the easter egg.
       const knaveFound = !!Neo.metaProgress?.unlockedCharacters?.includes('knave');
-      const cards = MULTIPLAYER_ROSTER
-        .filter(entry => entry.key !== 'knave' || knaveFound)
-        .map(entry => {
+      const roster = MULTIPLAYER_ROSTER.filter(entry => entry.key !== 'knave' || knaveFound);
+      function updateCard(card, entry) {
+        const selected = entry.key === selectedKey;
+        card.classList.toggle('sel', selected);
+        card.setAttribute('aria-pressed', selected ? 'true' : 'false');
+        card.disabled = locked;
+        const name = card.querySelector('.char-card-name')?.textContent || entry.key.toUpperCase();
+        const hint = card.querySelector('.char-card-hint')?.textContent || entry.hint;
+        card.setAttribute('aria-label', `${name}. ${hint}.${selected ? ' Selected.' : ''}`);
+      }
+      const existing = Array.from(view.coopLobbyPicker.children);
+      if (existing.length === roster.length && existing.every((card, index) => card.dataset.char === roster[index].key)) {
+        // Peer choices, chat and ready changes must not discard focused buttons
+        // or repaint every portrait while a player is interacting with them.
+        existing.forEach((card, index) => updateCard(card, roster[index]));
+        return;
+      }
+      const cards = roster.map(entry => {
         const card = document.createElement('button');
         card.type = 'button';
         card.className = 'char-card';
         card.dataset.char = entry.key;
         card.dataset.rarity = entry.rarity;
-        const selected = entry.key === selectedKey;
-        card.classList.toggle('sel', selected);
-        card.setAttribute('aria-pressed', selected ? 'true' : 'false');
-        card.disabled = locked;
 
         const artWrap = document.createElement('div');
         artWrap.className = 'char-card-art-wrap';
@@ -797,7 +808,7 @@ export function createUIController(view) {
         hint.textContent = entry.hint;
 
         card.append(artWrap, header, hint);
-        card.setAttribute('aria-label', `${name.textContent}. ${entry.hint}.${selected ? ' Selected.' : ''}`);
+        updateCard(card, entry);
         card.addEventListener('click', () => {
           if (card.disabled) return;
           // Carry the player's saved single-player alt-kit picks into the room.
@@ -2041,6 +2052,7 @@ export function createUIController(view) {
         const tabMode = tab.dataset.mode || 'all';
         const active = tabMode === runHistoryModeFilter;
         tab.classList.toggle('active', active);
+        tab.setAttribute('aria-pressed', String(active));
       });
     }
 
@@ -2428,6 +2440,7 @@ export function createUIController(view) {
       // 'flex' (not 'block') so the head/body column that makes the body
       // scroll inside a resized panel survives the inline display write.
       setVisible(view.practicePanel, practicePanelVisible, 'flex');
+      view.practicePanel?.setAttribute('aria-hidden', practicePanelVisible ? 'false' : 'true');
       // Repaint on open so the mirror-knight icon tracks the character actually
       // in play, and so a mid-session atlas rebuild can't leave blank canvases.
       if (practicePanelVisible) Neo.paintPracticeEnemyIcons?.();
@@ -3322,6 +3335,9 @@ export function createUIController(view) {
       view.runHistoryTabs.forEach(tab => {
         const active = (tab.dataset.tab || 'stats') === activeRunHistoryTab;
         tab.classList.toggle('active', active);
+        tab.setAttribute('aria-selected', String(active));
+        tab.tabIndex = active ? 0 : -1;
+        if (active) view.runHistoryTabPanel?.setAttribute('aria-labelledby', tab.id);
       });
       if (!selected) {
         if (view.runHistoryHero) view.runHistoryHero.innerHTML = '';
@@ -3798,8 +3814,14 @@ export function createUIController(view) {
           });
         }
 
+        let customLoadoutOptionsReady = false;
         function syncCustomCharacterPanelFields() {
           if (!Neo.metaProgress) return;
+          if (!customLoadoutOptionsReady) {
+            buildCustomCharacterMoveOptions();
+            buildCustomCharacterWeaponOptions();
+            customLoadoutOptionsReady = true;
+          }
           const customKey = getEditingCustomCharacterKey();
           const custom = Neo.getCustomCharacterSettings?.(customKey) || {};
           if (view.customCharacterName) view.customCharacterName.value = custom.name || 'Plus';
@@ -3845,7 +3867,13 @@ export function createUIController(view) {
           void Neo.CustomSpriteEditor?.open?.(customKey);
         }
 
+        let sandboxLoadoutOptionsReady = false;
         function syncSandboxPanelFields() {
+          if (!sandboxLoadoutOptionsReady) {
+            buildSandboxMoveLoadoutOptions();
+            buildSandboxWeaponLoadoutOptions();
+            sandboxLoadoutOptionsReady = true;
+          }
           document.querySelectorAll('#sandboxGrid .sandbox-row').forEach(row => {
             const param = row.dataset.sboxParam;
             if (!param) return;
@@ -3884,10 +3912,6 @@ export function createUIController(view) {
           renderSandboxTokenLists();
           updateSandboxPresetState();
         }
-        buildSandboxMoveLoadoutOptions();
-        buildSandboxWeaponLoadoutOptions();
-        buildCustomCharacterMoveOptions();
-        buildCustomCharacterWeaponOptions();
         syncSandboxPanelFieldsHook = syncSandboxPanelFields;
         syncCustomCharacterPanelFieldsHook = syncCustomCharacterPanelFields;
 
@@ -4209,8 +4233,8 @@ export function createUIController(view) {
         });
         view.customCharacterClose?.addEventListener('click', handlers.onCloseCustomCharacterBuilder);
         view.customCharacterBackdrop?.addEventListener('click', handlers.onCloseCustomCharacterBuilder);
-        syncSandboxPanelFields();
-        syncCustomCharacterPanelFields();
+        // Both panels refresh from saved state on open. Building their grids and
+        // drawing hundreds of hidden icons here delays the first usable menu.
 
         view.challengeButtons.forEach(button => {
           button.addEventListener('click', () => {
@@ -4301,6 +4325,20 @@ export function createUIController(view) {
           handlers.onRerunFromHistory(btn.dataset.rerunId);
         });
         view.runHistoryTabs.forEach(tab => {
+          tab.id = `runHistory-${tab.dataset.tab || 'stats'}Tab`;
+          tab.setAttribute('role', 'tab');
+          tab.setAttribute('aria-controls', 'runHistoryTabPanel');
+          tab.addEventListener('keydown', event => {
+            const tabs = view.runHistoryTabs;
+            const index = tabs.indexOf(tab);
+            const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
+              : event.key === 'ArrowRight' ? (index + 1) % tabs.length
+              : event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length : -1;
+            if (next < 0) return;
+            event.preventDefault();
+            tabs[next].focus();
+            tabs[next].click();
+          });
           tab.addEventListener('click', () => {
             activeRunHistoryTab = tab.dataset.tab || 'stats';
             renderRunHistoryDetail();
