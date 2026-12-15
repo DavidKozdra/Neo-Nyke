@@ -68,13 +68,15 @@
   // for the visibility/focus reconnect path to reclaim it after waking.
   const RECONNECT_RESERVATION_TICKS = SIMULATION_TICK_RATE * 60 * 30;
   const CHAT_COOLDOWN_MS = 500;
-  const SNAPSHOT_ENTITY_COLLECTIONS = Object.freeze([
-    'players', 'enemies', 'projectiles', 'abilityEntities', 'pickups', 'interactables',
+  // Enemies and allies share the compact movement record. Their health, status
+  // and other actor data travel separately, only when they change.
+  const PACKED_TRANSFORM_COLLECTIONS = Object.freeze(['enemies', 'allies']);
+  const PACKED_DYNAMIC_COLLECTIONS = Object.freeze([
+    'players', ...PACKED_TRANSFORM_COLLECTIONS, 'projectiles', 'abilityEntities',
   ]);
-  // Enemy behavior changes still send complete campaign render records. Only
-  // their high-frequency transform is split into the compact section, so
-  // movement no longer retransmits health/status/telegraph metadata unchanged.
-  const PACKED_DYNAMIC_COLLECTIONS = Object.freeze(['players', 'enemies', 'projectiles', 'abilityEntities']);
+  const SNAPSHOT_ENTITY_COLLECTIONS = Object.freeze([
+    ...PACKED_DYNAMIC_COLLECTIONS, 'pickups', 'interactables',
+  ]);
   const PACKED_DYNAMIC_FIELDS = new Set([
     'roomId', 'x', 'y', 'vx', 'vy', 'radius', 'r',
     'hp', 'health', 'maxHp', 'maxHealth', 'max',
@@ -82,12 +84,12 @@
     'swinging', 'swingCooldownUntilTick', 'swingsLeft',
     'dead', 'downed', 'deathTick', 'actionTick', '_lastHitAngle', 'lastHitAngle',
   ]);
-  const PACKED_ENEMY_TRANSFORM_FIELDS = new Set(['x', 'y', 'vx', 'vy', 'angle']);
+  const PACKED_TRANSFORM_FIELDS = new Set(['x', 'y', 'vx', 'vy', 'angle']);
 
   function snapshotEntitySignature(collection, entity) {
     if (!PACKED_DYNAMIC_COLLECTIONS.includes(collection)) return JSON.stringify(entity);
-    const omitted = collection === 'enemies'
-      ? PACKED_ENEMY_TRANSFORM_FIELDS
+    const omitted = PACKED_TRANSFORM_COLLECTIONS.includes(collection)
+      ? PACKED_TRANSFORM_FIELDS
       : PACKED_DYNAMIC_FIELDS;
     return JSON.stringify(Object.fromEntries(Object.entries(entity)
       .filter(([key]) => !omitted.has(key))));
@@ -181,16 +183,18 @@
     ];
     const packed = {};
     PACKED_DYNAMIC_COLLECTIONS.forEach(collection => {
-      const records = entities[collection] || {};
-      if (collection === 'enemies') {
-        packed[collection] = Object.values(records).map(entity => [
+      const records = Object.values(entities[collection] || {});
+      // Keep the original wire shape for rooms without allies.
+      if (collection === 'allies' && !records.length) return;
+      if (PACKED_TRANSFORM_COLLECTIONS.includes(collection)) {
+        packed[collection] = records.map(entity => [
           indexOf(dictionaries.ids, entity.id),
           Math.round(Number(entity.x || 0) * 8), Math.round(Number(entity.y || 0) * 8),
           Math.round(Number(entity.vx || 0) * 8), Math.round(Number(entity.vy || 0) * 8),
           Math.round(Number(entity.angle || 0) * 10000),
         ]);
       } else if (collection === 'projectiles') {
-        packed[collection] = Object.values(records).map(entity => [
+        packed[collection] = records.map(entity => [
           indexOf(dictionaries.ids, entity.id),
           Math.round(Number(entity.x || 0) * 8), Math.round(Number(entity.y || 0) * 8),
           Math.round(Number(entity.vx || 0) * 8), Math.round(Number(entity.vy || 0) * 8),
@@ -202,7 +206,7 @@
           Math.round(Number(entity._lastHitAngle ?? entity.lastHitAngle ?? 0) * 10000),
         ]);
       } else {
-        packed[collection] = Object.values(records).map(pack);
+        packed[collection] = records.map(pack);
       }
     });
     return { dictionaries, packed };
@@ -218,7 +222,7 @@
       const target = state[collection] || (state[collection] = {});
       (wire.packed?.[collection] || []).forEach(record => {
         if (!Array.isArray(record)) return;
-        if (collection === 'enemies') {
+        if (PACKED_TRANSFORM_COLLECTIONS.includes(collection)) {
           const [idIndex, x, y, vx, vy, angle] = record;
           const id = ids[idIndex];
           if (!id || !target[id]) return;
@@ -1632,7 +1636,7 @@
             next[entityId] = signature;
             if (clientFull || previous[entityId] !== signature) {
               if (this.enableSnapshotPacking && !clientFull && previous[entityId]
-                && (collection === 'players' || collection === 'enemies')) {
+                && (collection === 'players' || PACKED_TRANSFORM_COLLECTIONS.includes(collection))) {
                 const key = `${collection}:${entityId}`;
                 const cached = metadataPatches.get(key) || new Map();
                 if (!cached.has(previous[entityId])) cached.set(previous[entityId], snapshotMetadataPatch(JSON.parse(previous[entityId]), JSON.parse(signature)));
@@ -1651,7 +1655,7 @@
             if (!Object.prototype.hasOwnProperty.call(next, entityId)) scopedRemovedEntityIds.add(entityId);
           });
           nextSignatures[collection] = next;
-          scoped[collection] = changed;
+          if (collection !== 'allies' || Object.keys(changed).length) scoped[collection] = changed;
         });
         if (this.enableSnapshotPacking && !clientFull && !packedByRoom.has(player.roomId)) {
           packedByRoom.set(player.roomId, packDynamicEntities(scopedSnapshotEntities(

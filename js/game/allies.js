@@ -171,7 +171,6 @@ function emitAllyAttackFx(ally, target, moveKey, color) {
       phase: Neo.nextRandom?.('fx') * Math.PI * 2,
     },
   });
-  ally.attackFlash = 0.22;
 }
 
 function castAllyMove(ally, targetInfo, moveKey, gifted = false) {
@@ -205,6 +204,7 @@ function castAllyMove(ally, targetInfo, moveKey, gifted = false) {
       bleedChance: ally.bleedChance,
     });
     emitAllyAttackFx(ally, target, moveKey, color);
+    ally.attackFlash = 0.22;
   }
   ally.moveCooldowns[moveKey] = allyMoveCooldown(ally, moveKey, gifted);
   return true;
@@ -371,3 +371,4 @@ Neo.dismissAlly = dismissLocalAlly;
 Neo.damageAlly = damageLocalAlly;
 Neo.drawAllyPortrait = drawAllyPortrait;
 Neo.drawAllyPortraits = drawAllyPortraits;
+Neo.emitAllyAttackFx = emitAllyAttackFx;

@@ -97,6 +97,20 @@ any tests fail.
 the full Jest suite, so running tests locally enforces the mobile-first PWA
 regression checks before merge.
 
+### Checking confetti trails
+
+Run `npm run test:confetti` to test the source with Playwright Chromium or
+`npm run test:confetti -- dist` to check an existing local build. If Chromium
+is missing, run `npx playwright install chromium` once. No game server is needed.
+
+The test runs a seeded burst over Metao's practice HUD at a device pixel ratio
+of 0.75 and checks the same renderer at seven more scales. It fails if the
+burst never draws, leaves pixels behind, or keeps scheduling animation frames.
+Open `coverage/confetti/latest/active.png`, `finished.png`, and `results.json`
+to inspect the evidence. Use `--frames` to save transparent overlay frames and
+`--output <directory>` for separate runs. To compare an older renderer against
+the same game, pass `--renderer <path-to-unlock-banner.js>` after npm's `--`.
+
 When adding new moves, items, weapons, achievements, or other extracted game
 content, run `npm run i18n:sync` first so the locale files receive the new keys,
 then translate the new values before committing. `npm run i18n:fill` can fill

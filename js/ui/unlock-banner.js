@@ -50,22 +50,20 @@ function ensureOverlayCanvas() {
   overlayCanvas.setAttribute('aria-hidden', 'true');
   (document.getElementById('wrap') || document.body).appendChild(overlayCanvas);
   overlayCtx = overlayCanvas.getContext('2d');
-  resizeOverlayCanvas();
   return overlayCanvas;
 }
 
-// Assigning canvas.width/height CLEARS the canvas and resets the transform, so
-// this must only run when the size actually changed — calling it per spawn is
-// what used to wipe an in-flight burst when a second one started (the win
-// screen fires two).
 function resizeOverlayCanvas() {
   if (!overlayCanvas) return;
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const w = Math.floor(window.innerWidth * dpr);
   const h = Math.floor(window.innerHeight * dpr);
-  if (overlayCanvas.width === w && overlayCanvas.height === h) return;
-  overlayCanvas.width = w;
-  overlayCanvas.height = h;
+  // Reassigning either dimension would wipe a burst already in flight.
+  if (overlayCanvas.width !== w || overlayCanvas.height !== h) {
+    overlayCanvas.width = w;
+    overlayCanvas.height = h;
+  }
+  // Browser zoom can change the DPR while keeping the bitmap size unchanged.
   overlayCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
@@ -113,7 +111,12 @@ function updateOverlayParticles(dt) {
 }
 
 function drawOverlayParticles() {
+  // Canvas dimensions are already in device pixels. Applying DPR again would
+  // leave trails along the bottom and right edges when zoomed out.
+  overlayCtx.save();
+  overlayCtx.resetTransform();
   overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+  overlayCtx.restore();
   for (let index = 0; index < overlayParticles.length; index += 1) {
     const particle = overlayParticles[index];
     // Fade over the final 0.5s of life.
@@ -138,7 +141,6 @@ function stepOverlay(ts) {
     overlayRaf = requestAnimationFrame(stepOverlay);
   } else {
     overlayRaf = 0;
-    overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
   }
 }
 

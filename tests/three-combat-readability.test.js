@@ -75,6 +75,41 @@ function cursorOnSprite(f, sprite, uv = { x: 0.5, y: 0.5 }, width = 960) {
 }
 
 describe('3D combat readability', () => {
+  test('allies have a readable label above the body in both cameras and leave the scene on dismissal', () => {
+    const f = fixture();
+    const ally = { id: 'a1', name: 'Storm', spriteKey: 'cult_follower', x: 0, y: 0, health: 41, maxHealth: 60 };
+    f.neo.getActiveAllies = () => [ally];
+    f.pools.allies = new Map();
+    const getTextTexture = jest.fn(() => ({ texture: new THREE.Texture(), w: 180, h: 32 }));
+    const functions = ['syncPool', 'makeActorGroup', 'makeBillboard', 'makeShadowMesh', 'updateActorSprite',
+      'walkBob', 'syncActorLabel', 'syncAllies', 'disposeObject']
+      .map(name => source.match(new RegExp(`^function ${name}\\([\\s\\S]+?^}`, 'm'))[0]).join('\n');
+    const syncAllies = new Function('THREE', 'Neo', 'scene', 'pools', 'getTextTexture', `
+      const unitBox = new THREE.BoxGeometry(), unitPlane = new THREE.PlaneGeometry(), unitCircle = new THREE.CircleGeometry();
+      const getSpriteTexture = () => new THREE.Texture();
+      ${source.match(/^const SPRITE_SIZE_MULT = [^\n]+/m)[0]}
+      ${functions}
+      return syncAllies;`)(THREE, f.neo, f.scene, f.pools, getTextTexture);
+
+    syncAllies();
+    const group = f.pools.allies.get(ally);
+    expect(getTextTexture).toHaveBeenCalledWith('Storm  41/60', '#8dffbd');
+    const body = group.getObjectByName('body');
+    const label = group.getObjectByName('actor-label');
+    for (const height of [620, 30]) {
+      f.camera.position.set(0, height, 340);
+      f.camera.lookAt(0, 12, 0);
+      f.camera.updateMatrixWorld(true);
+      const [, head] = cursorOnSprite(f, body, { x: 0.5, y: 1 });
+      const [, bottom] = cursorOnSprite(f, label, { x: 0.5, y: 0 });
+      expect(bottom).toBeLessThan(head);
+    }
+    f.neo.getActiveAllies = () => [];
+    syncAllies();
+    expect(f.scene.children).not.toContain(group);
+    expect(f.pools.allies.size).toBe(0);
+  });
+
   test('clicking an enemy torso targets its simulation position instead of the floor behind it', () => {
     const f = fixture();
     const { actor, body } = addEnemy(f);

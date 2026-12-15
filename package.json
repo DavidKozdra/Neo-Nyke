@@ -6,6 +6,7 @@
     "prepare": "node scripts/install-git-hooks.js",
     "icons": "node generate-icons.js",
     "test": "npm run test:pwa-contract && node scripts/run-tests.js",
+    "test:confetti": "node scripts/verify-confetti.mjs",
     "test:pwa-contract": "npm run precache:check && node node_modules/jest/bin/jest.js tests/pwa-offline-manifest.test.js tests/pwa-bootstrap-behavior.test.js --runInBand",
     "i18n:check": "node scripts/check-i18n.js --strict",
     "i18n:check:structure": "node scripts/check-i18n.js",

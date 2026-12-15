@@ -829,6 +829,30 @@
       }));
   }
 
+  // Intermissions keep the arena's room type. Publish and clear the same
+  // shared stock for both modes without clearing the party's recruits.
+  function setIntermissionShop(room, stock = null) {
+    room.shopStocked = !!stock?.shopStocked;
+    room.shopOffers = stock?.shopOffers || [];
+    room.shopMoveOffers = stock?.shopMoveOffers || [];
+    room.shopWeaponOffers = stock?.shopWeaponOffers || [];
+    room.shopAllyOffers = stock?.shopAllyOffers || [];
+    room.shopHasAllies = !!stock?.shopHasAllies;
+    room.shopTradeOffer = stock?.shopTradeOffer || null;
+  }
+
+  function stockIntermissionShop(state, room, depth, stream) {
+    const players = activePlayers(state);
+    const owner = players.find(player => player.roomId === room.id) || players[0];
+    const stock = stockCampaignShop({
+      floorNumber: depth,
+      elapsedSeconds: state.elapsedSeconds || 0,
+      matchRules: state.matchRules || {},
+      allies: state.allies,
+    }, { id: room.id, type: 'shop' }, owner, stream);
+    setIntermissionShop(room, stock);
+  }
+
   function resolveAuthorityBossRushStageClear(state, room, emitEvent) {
     const rush = state.bossRush;
     if (!rush || authorityGameMode(state) !== 'boss_rush' || !rush.active || !room) return false;
@@ -863,23 +887,7 @@
     emitEvent('PICKUP_SPAWNED', { pickupId: potionId, pickupType: 'potion', roomId: room.id, source: 'boss_rush_stage' });
     awardAuthorityBossRushExperience(state, room.id, 40 + rush.stage * 20, emitEvent);
     const depth = 1 + Math.floor(Number(rush.stage || 1) / 2);
-    room.shopStocked = false;
-    room.shopOffers = [];
-    room.shopMoveOffers = [];
-    room.shopWeaponOffers = [];
-    room.shopTradeOffer = null;
-    const owner = activePlayers(state).find(player => player.roomId === room.id) || activePlayers(state)[0];
-    const shopView = { ...room, type: 'shop' };
-    stockCampaignShop({
-      floorNumber: depth,
-      elapsedSeconds: state.elapsedSeconds || 0,
-      matchRules: state.matchRules || {},
-    }, shopView, owner, random?.scoped?.(`boss-rush:intermission:${rush.stage}:shop`));
-    room.shopOffers = shopView.shopOffers || [];
-    room.shopMoveOffers = shopView.shopMoveOffers || [];
-    room.shopWeaponOffers = shopView.shopWeaponOffers || [];
-    room.shopTradeOffer = shopView.shopTradeOffer || null;
-    room.shopStocked = true;
+    stockIntermissionShop(state, room, depth, random?.scoped?.(`boss-rush:intermission:${rush.stage}:shop`));
     room.bossRushIntermission = true;
     rush.intermission = true;
     rush.nextSpawnTick = 0;
@@ -928,11 +936,7 @@
       if (pickup?.roomId === room.id && pickup.type === 'bossRushNextBoss') delete state.pickups[id];
     });
     room.bossRushIntermission = false;
-    room.shopStocked = false;
-    room.shopOffers = [];
-    room.shopMoveOffers = [];
-    room.shopWeaponOffers = [];
-    room.shopTradeOffer = null;
+    setIntermissionShop(room);
     room.cleared = false;
     rush.intermission = false;
     rush.active = true;
@@ -1190,21 +1194,8 @@
     state.endlessWave = Math.max(0, Number(state.endlessWave || 0)) + 1;
     state.endlessWaveActive = false;
     room.endlessIntermission = true;
-    room.shopStocked = false;
-    room.shopOffers = [];
-    room.shopMoveOffers = [];
-    room.shopWeaponOffers = [];
-    room.shopTradeOffer = null;
     const depth = 1 + Math.floor(Number(state.endlessWave || 1) / 2);
-    const owner = activePlayers(state).find(player => player.roomId === room.id) || activePlayers(state)[0];
-    const stockStream = random?.scoped?.(`endless:intermission:${state.endlessWave}:shop`);
-    const shopView = { ...room, type: 'shop' };
-    stockCampaignShop({ floorNumber: depth, elapsedSeconds: state.elapsedSeconds || 0, matchRules: state.matchRules || {} }, shopView, owner, stockStream);
-    room.shopOffers = shopView.shopOffers || [];
-    room.shopMoveOffers = shopView.shopMoveOffers || [];
-    room.shopWeaponOffers = shopView.shopWeaponOffers || [];
-    room.shopTradeOffer = shopView.shopTradeOffer || null;
-    room.shopStocked = true;
+    stockIntermissionShop(state, room, depth, random?.scoped?.(`endless:intermission:${state.endlessWave}:shop`));
     const chestStream = random?.scoped?.(`endless:intermission:${state.endlessWave}:chests`);
     createEndlessIntermissionChests({ waveNumber: state.endlessWave, geometry: { width: state.floorState?.width, height: state.floorState?.height } }, chestStream)
       .forEach(descriptor => {
@@ -1232,11 +1223,7 @@
       if (pickup?.roomId === room.id && pickup.type === 'endlessNextWave') delete state.pickups[id];
     });
     room.endlessIntermission = false;
-    room.shopStocked = false;
-    room.shopOffers = [];
-    room.shopMoveOffers = [];
-    room.shopWeaponOffers = [];
-    room.shopTradeOffer = null;
+    setIntermissionShop(room);
     room.cleared = false;
     delete state.floorState?.encounters?.[room.id];
     state.endlessWaveActive = true;
@@ -11266,6 +11253,12 @@
         playerId: player.id, roomId: player.roomId, kind: 'turtle_laser', steps: player.turtleLaserSteps,
       });
     });
+    // The floor correction is sent before the next combat tick, and room IDs
+    // can repeat on different floors.
+    Object.values(state.allies || {}).forEach(ally => {
+      const owner = state.players[ally.ownerId];
+      if (owner && !owner.disconnected && ally.status !== 'dead') placeAllyWithOwner(ally, owner);
+    });
     applyPartyRivalCurses(state, emitEvent);
     schedulePartyRivalCompanions(state, emitEvent);
     scheduleRivalReturns(state, emitEvent);
@@ -11545,6 +11538,14 @@
     };
   }
 
+  function placeAllyWithOwner(ally, owner) {
+    ally.roomId = owner.roomId;
+    ally.x = owner.x;
+    ally.y = owner.y;
+    ally.vx = 0;
+    ally.vy = 0;
+  }
+
   function updateAuthorityAllies(state, fixedDelta, emitEvent) {
     const events = advanceAllies(state, fixedDelta, state.players || {});
     events.forEach(event => emitEvent(event.type, event));
@@ -11552,7 +11553,7 @@
       if (!ally || ally.status !== 'active') return;
       const owner = state.players?.[ally.ownerId];
       if (!owner || owner.disconnected || owner.downed) return;
-      ally.roomId = owner.roomId;
+      if (ally.roomId !== owner.roomId) placeAllyWithOwner(ally, owner);
       const target = livingEncounterEnemies(state, ally.roomId)
         .map(enemy => ({ enemy, distance: Math.hypot(Number(enemy.x) - Number(ally.x), Number(enemy.y) - Number(ally.y)) }))
         .sort((left, right) => left.distance - right.distance || String(left.enemy.id).localeCompare(String(right.enemy.id)))[0];

@@ -1576,6 +1576,46 @@ describe('network multiplayer game view', () => {
     expect(firstZone.x).toBe(325);
   });
 
+  test('keeps live allies in the visible room and refreshes an open roster on authority updates', () => {
+    const neo = {
+      activeInvTab: 'allies', ui: { invPanel: {} }, isPanelOpen: () => true,
+      renderInventoryPanel: jest.fn(), emitAllyAttackFx: jest.fn(), spawnParticle: jest.fn(),
+    };
+    const view = new NetworkGameView({ session: { playerId: 'p1' }, neo });
+    const floor = { currentRoomId: 'arena', layout: { rooms: [{ id: 'arena', type: 'combat' }] } };
+    const ally = { id: 'a1', name: 'Storm', roomId: 'arena', ownerId: 'p1', status: 'active', x: 10, y: 50, health: 65, maxHealth: 65 };
+    const enemy = { id: 'e1', roomId: 'arena', x: 60, y: 50, health: 80, maxHealth: 80 };
+    const players = { p1: { id: 'p1', roomId: 'arena', x: 10, y: 40, hp: 100, maxHp: 100 } };
+    const sync = (tick, allies) => {
+      const state = { tick, allies, players };
+      view._syncNeoPresentationFloor(floor, { e1: enemy }, {}, state);
+      view._syncCampaignPresentationEntities(players, {}, 'p1', state);
+    };
+    sync(2, { a1: ally, a2: { ...ally, id: 'a2', roomId: 'shop' } });
+    expect(Object.keys(neo.allies)).toEqual(['a1']);
+    const actor = neo.allies.a1;
+    const events = [
+      { eventId: 'buy', eventType: 'SHOP_PURCHASED', data: { playerId: 'p1', kind: 'ally', ally } },
+      { eventId: 'attack', eventType: 'ALLY_ATTACKED', data: { allyId: 'a1', targetId: 'e1' } },
+      { eventId: 'cast', eventType: 'ALLY_MOVE_USED', data: { allyId: 'a1', targetId: 'e1', moveKey: 'warp' } },
+    ];
+    view._consumeGameplayEvents(events);
+    view._consumeGameplayEvents(events);
+    expect(neo.spawnParticle).toHaveBeenCalledWith(expect.objectContaining({ text: 'STORM JOINS' }));
+    expect(neo.emitAllyAttackFx).toHaveBeenCalledTimes(2);
+    expect(neo.emitAllyAttackFx).toHaveBeenCalledWith(actor, neo.enemies[0], 'warp');
+
+    sync(4, { a1: { ...ally, x: 30, health: 40, transferredMove: { key: 'dash' } } });
+    expect(neo.allies.a1).toBe(actor);
+    expect(actor).toMatchObject({ x: 30, hp: 40, max: 65, transferredMove: { key: 'dash' } });
+    expect(neo.renderInventoryPanel).toHaveBeenCalledTimes(2);
+    view._consumeGameplayEvents([{ eventId: 'down', eventType: 'ALLY_DIED', data: { allyId: 'a1' } }]);
+    expect(neo.spawnParticle).toHaveBeenCalledWith(expect.objectContaining({ x: 30, text: 'ALLY DOWN' }));
+    sync(6, { a1: { ...ally, status: 'dead' } });
+    expect(neo.allies).toEqual({});
+    expect(view.presentationAllyActors.size).toBe(0);
+  });
+
   test('keeps enemies and projectiles stable for normal renderer animation pools', () => {
     const neo = { ensureStatuses: jest.fn() };
     const view = new NetworkGameView({ session: {}, neo });
@@ -1796,17 +1836,20 @@ describe('network multiplayer game view', () => {
   test('restores single-player presentation state after leaving a network match', () => {
     const originalPlayer = { id: 'single-player' };
     const originalEnemies = [{ id: 'campaign-enemy' }];
-    const neo = { player: originalPlayer, enemies: originalEnemies };
+    const originalAllies = { recruit: { id: 'recruit' } };
+    const neo = { player: originalPlayer, enemies: originalEnemies, allies: originalAllies };
     const view = new NetworkGameView({ session: {}, neo });
     view._captureCampaignPresentationState();
     neo.player = { id: 'network-player' };
     neo.enemies = [{ id: 'network-enemy' }];
+    neo.allies = {};
     neo.hazards = [{ id: 'network-hazard' }];
 
     view._restoreCampaignPresentationState();
 
     expect(neo.player).toBe(originalPlayer);
     expect(neo.enemies).toBe(originalEnemies);
+    expect(neo.allies).toBe(originalAllies);
     expect(neo).not.toHaveProperty('hazards');
   });
 
@@ -2497,7 +2540,7 @@ describe('network multiplayer game view', () => {
     expect(main).toContain("import './rendering/NetworkGameView.js'");
     expect(environment).toContain('Neo.multiplayerGameView.syncPresentation();');
     expect(fs.readFileSync(path.join(root, 'js/rendering/NetworkGameView.js'), 'utf8')).toContain('requestAnimationFrame?.(this.boundRenderFrame)');
-    expect(fs.readFileSync(path.join(root, 'js/rendering/NetworkGameView.js'), 'utf8')).toContain('_syncNeoPresentationFloor(floorState, enemies, pickups, state)');
+    expect(fs.readFileSync(path.join(root, 'js/rendering/NetworkGameView.js'), 'utf8')).toContain('_syncNeoPresentationFloor(floorState, enemies, pickups, state, allies)');
     expect(fs.readFileSync(path.join(root, 'js/rendering/NetworkGameView.js'), 'utf8')).toContain('_syncCampaignPresentationEntities(players, projectiles, localPlayerId, state, frameDelta, visibleRoomId)');
     expect(fs.readFileSync(path.join(root, 'js/draw/environment.js'), 'utf8')).toContain('Neo.threeRenderer?.render?.()');
     expect(fs.readFileSync(path.join(root, 'js/draw/environment.js'), 'utf8')).toContain('Neo.drawWorldViewport(Neo.camera');

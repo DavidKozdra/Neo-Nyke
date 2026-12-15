@@ -544,7 +544,7 @@ const KOZ_PWA_CONFIG = {
     },
     {
       "url": "/js/draw/three-renderer.js",
-      "revision": "d1dca8918687b2f16b7378785130438f1f4fe89ead262980c89a734536e56c27"
+      "revision": "9b76e059c370586d6062ce9ffff4d9c24242b892f97423994ad0080b2835b5e6"
     },
     {
       "url": "/js/draw/viewport.js",
@@ -552,7 +552,7 @@ const KOZ_PWA_CONFIG = {
     },
     {
       "url": "/js/game/allies.js",
-      "revision": "04c21c1ac0198c1c5055eb49f30de38568ae7af88f73905f7c964d432eeebefa"
+      "revision": "d2f9a16888c730e3685945f36b282386dbb653441083ac9ee28de083dbc1e619"
     },
     {
       "url": "/js/game/combat.js",
@@ -616,7 +616,7 @@ const KOZ_PWA_CONFIG = {
     },
     {
       "url": "/js/multiplayer/LocalMultiplayerSession.js",
-      "revision": "f73c39a997dd3bbfa8543da60dc0829ff142b279313fc05d10c2a0277086a6a9"
+      "revision": "d3218eb47099bacc3c9a46e8f35c8b3adbfb980793a7ca55180d9b2b9cdd410e"
     },
     {
       "url": "/js/multiplayer/MultiplayerInviteLink.js",
@@ -644,7 +644,7 @@ const KOZ_PWA_CONFIG = {
     },
     {
       "url": "/js/rendering/NetworkGameView.js",
-      "revision": "4139023bd2c0fa385de146a3efe5e7c4dd051efa11d4b80375eae51bbe05b457"
+      "revision": "00c6c2b9ec962ad8c72754604cc3f620355d1d1e9fa25b5a5cfe1c693e70728b"
     },
     {
       "url": "/js/simulation/CampaignMovementRules.js",
@@ -676,7 +676,7 @@ const KOZ_PWA_CONFIG = {
     },
     {
       "url": "/js/simulation/NetworkCombatSystem.js",
-      "revision": "a86414dd37027f029b001dfda2f0110b2ecd295d396d1d8f8f7f70201028359f"
+      "revision": "8928832d57f65aeeb2e89ea36fec0c75f2167fa671a4d10876165a8c68f4d33b"
     },
     {
       "url": "/js/simulation/RandomService.js",
@@ -932,7 +932,7 @@ const KOZ_PWA_CONFIG = {
     },
     {
       "url": "/js/ui/unlock-banner.js",
-      "revision": "92d317d68925f6e5149e43deb095090f7eef1bb8cdcc5a46187d7aaeb1b2e29d"
+      "revision": "8377bd9a8da700099e7ea6afa8e2a5eb90155b30b49f82cda3574af50aec8eb1"
     },
     {
       "url": "/js/vendor/fflate-sync.js",
@@ -1210,13 +1210,13 @@ const KOZ_PWA_CONFIG = {
   "warmOptionalOnInstall": false,
   "manifestSummary": {
     "entries": 299,
-    "bytes": 54363293,
+    "bytes": 54366307,
     "criticalEntries": 239,
-    "criticalBytes": 14013590,
+    "criticalBytes": 14016604,
     "optionalEntries": 60,
     "optionalBytes": 40349703
   },
-  "version": "375cfaf2f5ccdb20"
+  "version": "b292b286fe82db13"
 };
 
 importScripts("/js/vendor/koz-pwa-service-worker-runtime.js");

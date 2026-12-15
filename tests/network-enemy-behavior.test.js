@@ -2,6 +2,8 @@ const { GameState } = require('../js/simulation/GameState');
 const { GameSimulation } = require('../js/simulation/GameSimulation');
 const { RandomService } = require('../js/simulation/RandomService');
 const { createNetworkFloorState } = require('../js/multiplayer/LocalMultiplayerSession');
+const { transitionCampaignRoom } = require('../js/simulation/CampaignSimulation');
+const { stockCampaignShop, purchaseCampaignShop } = require('../js/simulation/SharedShopSystem');
 const { getEnemyDefinition, ENEMY_CATALOG } = require('../js/simulation/SharedEnemyContent');
 const { scaleCampaignEnemyStats } = require('../js/simulation/SharedEnemyScalingSystem');
 const {
@@ -410,6 +412,28 @@ describe('authored campaign enemy behaviors on the authority', () => {
     expect(Object.values(state.interactables).some(item => item.kind === 'stairs' && item.roomId === vault.id)).toBe(false);
   });
 
+  test('shop recruits enter through the same doorway as their buyer and arrive on the next floor immediately', () => {
+    const { state, simulation } = behaviorHarness();
+    const player = state.players.p1;
+    const shop = state.floorState.layout.rooms.find(room => room.doors.n);
+    shop.type = 'shop';
+    Object.assign(player, { roomId: shop.id, x: 450, y: 45, coins: 1000 });
+    stockCampaignShop(state, shop, player, { next: () => 0.5 });
+    const { ally } = purchaseCampaignShop(state, shop, player, { kind: 'ally', offerIndex: 0 });
+
+    expect(transitionCampaignRoom(state, player, 'n')).toBe(true);
+    tick(simulation);
+    expect(ally.roomId).toBe(player.roomId);
+    expect(Math.hypot(ally.x - player.x, ally.y - player.y)).toBeLessThanOrEqual(ally.speed * 0.05 + 0.01);
+
+    const health = ally.health - 1;
+    ally.health = health;
+    advanceToNextFloor(state, () => {});
+    expect(state.allies[ally.id]).toMatchObject({
+      roomId: player.roomId, x: player.x, y: player.y, vx: 0, vy: 0, health,
+    });
+  });
+
   test('Endless authority opens a shared intermission, sells paid chests, and starts the next wave', () => {
     const { state, events, simulation } = behaviorHarness();
     const player = state.players.p1;
@@ -424,6 +448,15 @@ describe('authored campaign enemy behaviors on the authority', () => {
     simulation.updateGame({ p1: { actions: [{ action: 'ATTACK', aimDirection: 0 }] } }, 0.05);
 
     expect(arena.endlessIntermission).toBe(true);
+    expect(arena.shopHasAllies).toBe(true);
+    expect(arena.shopAllyOffers).toHaveLength(3);
+    const recruit = arena.shopAllyOffers[0];
+    player.coins = recruit.cost;
+    simulation.updateGame({ p1: { actions: [{ action: 'SHOP_PURCHASE', kind: 'ally', offerIndex: 0 }] } }, 0.05);
+    expect(player.coins).toBe(0);
+    expect(recruit.bought).toBe(true);
+    const [allyId] = player.recruitedAllyIds;
+    expect(state.allies[allyId]).toMatchObject({ name: recruit.name, ownerId: player.id });
     const exit = Object.values(state.pickups).find(pickup => pickup.type === 'endlessNextWave');
     const chest = Object.values(state.interactables).find(item => item.kind === 'endless_chest');
     expect(exit).toBeTruthy();
@@ -440,6 +473,9 @@ describe('authored campaign enemy behaviors on the authority', () => {
     player.y = exit.y;
     simulation.updateGame({}, 0.05);
     expect(arena.endlessIntermission).toBe(false);
+    expect(arena.shopHasAllies).toBe(false);
+    expect(arena.shopAllyOffers).toEqual([]);
+    expect(state.allies[allyId].status).toBe('active');
     expect(state.endlessWaveActive).toBe(true);
     simulation.updateGame({}, 0.05);
     expect(Object.values(state.enemies).filter(enemy => !enemy.dead && enemy.roomId === arena.id)).toHaveLength(5);
@@ -511,6 +547,8 @@ describe('authored campaign enemy behaviors on the authority', () => {
     expect(arena.bossRushIntermission).toBe(true);
     expect(arena.shopStocked).toBe(true);
     expect(arena.shopOffers.length).toBeGreaterThan(0);
+    expect(arena.shopHasAllies).toBe(true);
+    expect(arena.shopAllyOffers).toHaveLength(3);
     const intermissionChest = Object.values(state.interactables).find(item => item.kind === 'intermission_chest');
     const nextBossExit = Object.values(state.pickups).find(pickup => pickup.type === 'bossRushNextBoss');
     expect(intermissionChest).toBeTruthy();
@@ -527,6 +565,8 @@ describe('authored campaign enemy behaviors on the authority', () => {
     player.y = nextBossExit.y;
     simulation.updateGame({}, 0.05);
     expect(arena.bossRushIntermission).toBe(false);
+    expect(arena.shopHasAllies).toBe(false);
+    expect(arena.shopAllyOffers).toEqual([]);
     expect(state.bossRush).toEqual(expect.objectContaining({ stage: 1, active: true, intermission: false }));
     simulation.updateGame({}, 0.05);
     expect(Object.values(state.enemies).find(enemy => !enemy.dead)).toEqual(expect.objectContaining({

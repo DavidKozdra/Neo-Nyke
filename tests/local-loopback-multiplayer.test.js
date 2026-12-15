@@ -17,6 +17,7 @@ const {
   getCurrentNetworkRoom,
 } = require('../js/multiplayer/LocalMultiplayerSession');
 const { GameState } = require('../js/simulation/GameState');
+const { stockCampaignShop } = require('../js/simulation/SharedShopSystem');
 const { createEnvelope, getDeliveryIntent } = require('../js/protocol/ProtocolV1');
 const { NetworkGameView } = require('../js/rendering/NetworkGameView');
 
@@ -588,6 +589,8 @@ describe('protocol-driven local multiplayer session', () => {
     expect(delta.entities.players).toEqual({});
     expect(delta.packedDynamic.packed.players).toHaveLength(2);
     expect(delta.entities.enemies).toEqual({});
+    expect(delta.entities.allies).toBeUndefined();
+    expect(delta.packedDynamic.packed.allies).toBeUndefined();
     expect(delta.floorState).toBeNull();
     expect(clientA.state.players[clientA.playerId].x).toBe(authority.simulation.state.players[clientA.playerId].x);
   });
@@ -810,6 +813,76 @@ describe('protocol-driven local multiplayer session', () => {
     clientA.state.floorState.currentRoomId = 'changed-after-rebase';
     expect(savedBaseline.players[playerId].x).toBe(baselineX);
     expect(JSON.stringify(savedBaseline.floorState)).toBe(savedFloor);
+  });
+
+  test('a shop recruit reaches both clients, follows its buyer into combat, and leaves on dismissal', async () => {
+    const { clock, authority, clientA, clientB, clientATransport } = await createRunningHarness({
+      latencyMs: 0, jitterMs: 0, unreliablePacketLoss: 0, duplicateMessageRate: 0,
+    });
+    const state = authority.simulation.state;
+    const buyer = state.players[clientA.playerId];
+    const teammate = state.players[clientB.playerId];
+    const shop = state.floorState.layout.rooms.find(room => room.type === 'shop');
+    const combat = state.floorState.layout.rooms.find(room => room.type === 'combat');
+    buyer.roomId = teammate.roomId = shop.id;
+    buyer.coins = 1000;
+    stockCampaignShop(state, shop, buyer, { next: () => 0.5 });
+    const offer = shop.shopAllyOffers[1];
+    let snapshot;
+    clientATransport.onMessage((_peer, message) => {
+      if (message.type === 'WORLD_SNAPSHOT') snapshot = message.payload;
+    });
+    const advance = () => {
+      clock.runAll();
+      authority.step(2);
+      clock.runAll();
+    };
+    advance();
+    clientA.sendShopPurchase('ally', { offerIndex: 1 });
+    advance();
+
+    const [id] = buyer.recruitedAllyIds;
+    expect(buyer.coins).toBe(1000 - offer.cost);
+    expect(offer.bought).toBe(true);
+    expect(snapshot.full).toBe(false);
+    for (const client of [clientA, clientB]) {
+      expect(client.state.allies[id]).toMatchObject({
+        id, name: offer.name, ownerId: buyer.id, roomId: shop.id, status: 'active',
+        source: { kind: 'shop', key: offer.id }, nativeMoveKey: offer.nativeMoveKey,
+      });
+    }
+    expect(clientA.state.players[buyer.id].recruitedAllyIds).toEqual([id]);
+    expect(clientB.state.players[teammate.id].recruitedAllyIds || []).toEqual([]);
+
+    const firstX = clientA.state.allies[id].x;
+    buyer.ownedMoves.power_disks = true;
+    clientA.sendGameCommand('ALLY_TRANSFER_MOVE', { allyId: id, moveKey: 'power_disks' });
+    advance();
+    expect(snapshot.entities.allies).toBeUndefined();
+    expect(snapshot.packedDynamic.packed.allies).toHaveLength(1);
+    expect(clientA.state.allies[id].x).not.toBe(firstX);
+    expect(clientB.state.allies[id].transferredMove).toEqual({ key: 'power_disks', ownerId: buyer.id });
+    expect(clientA.state.players[buyer.id].ownedMoves.power_disks).toBeUndefined();
+
+    buyer.roomId = combat.id;
+    advance();
+    expect(snapshot.full).toBe(true);
+    expect(clientA.state.allies[id].roomId).toBe(combat.id);
+    expect(clientB.state.allies[id]).toBeUndefined();
+    const attacked = () => clientA.gameplayEvents.some(event =>
+      ['ALLY_ATTACKED', 'ALLY_MOVE_USED'].includes(event.eventType) && event.data.allyId === id);
+    for (let i = 0; i < 30 && !attacked(); i++) advance();
+    expect(attacked()).toBe(true);
+
+    teammate.roomId = combat.id;
+    advance();
+    expect(clientB.state.allies[id]).toMatchObject({ ownerId: buyer.id, roomId: combat.id });
+    clientA.sendGameCommand('ALLY_DISMISS', { allyId: id });
+    advance();
+    expect(clientA.state.allies[id]).toBeUndefined();
+    expect(clientB.state.allies[id]).toBeUndefined();
+    expect(clientA.state.players[buyer.id].recruitedAllyIds).toEqual([]);
+    expect(clientA.state.players[buyer.id].ownedMoves.power_disks).toBe(true);
   });
 
   test('packs steady-state local-room projectile transforms and restores them on the client', async () => {

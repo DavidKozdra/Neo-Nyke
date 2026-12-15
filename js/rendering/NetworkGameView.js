@@ -382,7 +382,7 @@
   }
   const CAMPAIGN_PRESENTATION_KEYS = Object.freeze([
     'player', 'projectiles', 'rooms', 'currentRoom', 'floor', 'floorsEntered',
-    'enemies', 'chests', 'pickups', 'hazards', 'decorations', 'structures',
+    'enemies', 'allies', 'chests', 'pickups', 'hazards', 'decorations', 'structures',
     'destructibles', 'deadBodies', 'particles', 'cooldowns', 'environmentBackgroundCache',
     'laserActive', 'laserTime', 'laserTick', 'laserMode', 'laserAngle',
     'laserSweepSpeed', 'loveBeamCasting', 'activeBeamPaths', 'justiceBlades',
@@ -616,6 +616,8 @@
       this.presentationPlayerSlots = [];
       this.presentationPlayerActors = new Map();
       this.presentationEnemyActors = new Map();
+      this.presentationAllyActors = new Map();
+      this.lastAllyPanelTick = -1;
       this.enemyLostSightStartedAtTick = new Map();
       this.presentationProjectiles = new Map();
       this.presentationPickups = new Map();
@@ -2160,6 +2162,21 @@
           if (event.data?.kind === 'item' && event.data?.key) this.neo.pushItemNotification?.(event.data.key, 1);
           else if (event.data?.kind === 'move' && event.data?.key) this.neo.pushMoveNotification?.(event.data.key, 1);
           else if (event.data?.kind === 'weapon' && event.data?.key) this.neo.pushWeaponNotification?.(event.data.key);
+          else if (event.data?.kind === 'ally' && event.data.ally?.name) {
+            const ally = event.data.ally;
+            this.neo.spawnParticle?.({ x: ally.x, y: ally.y - 28, life: 1, text: `${ally.name.toUpperCase()} JOINS`, c: '#8dffbd' });
+          }
+        }
+        if (event.eventType === 'ALLY_ATTACKED' || event.eventType === 'ALLY_MOVE_USED') {
+          const ally = this.presentationAllyActors.get(event.data.allyId);
+          const enemy = this.presentationEnemyActors.get(event.data.targetId);
+          if (ally && enemy) this.neo.emitAllyAttackFx?.(ally, enemy, event.data.moveKey);
+        }
+        if (event.eventType === 'ALLY_DIED') {
+          const ally = this.presentationAllyActors.get(event.data.allyId) || this.currentSample?.state?.allies?.[event.data.allyId];
+          if (ally) this.neo.spawnParticle?.({
+            x: ally.x, y: ally.y - 22, life: 1, text: event.data.respawning ? 'RESPAWNING' : 'ALLY DOWN', c: '#ff708d',
+          });
         }
         if (event.eventType === 'DESTRUCTIBLE_HIT' || event.eventType === 'DESTRUCTIBLE_BROKEN') {
           const data = event.data || {};
@@ -3411,6 +3428,8 @@
 
     _clearPresentationEntityCaches() {
       this.presentationEnemyActors.clear();
+      this.presentationAllyActors.clear();
+      this.lastAllyPanelTick = -1;
       this.presentationProjectiles.clear();
       this.presentationPickups.clear();
       this.presentationHazards.clear();
@@ -3669,6 +3688,13 @@
       if (localSlot) {
         this.neo.player = localSlot.getEntity();
         this._syncCampaignHudState(this.neo.player, state);
+        // A transfer or dismissal is confirmed by a later snapshot, after the
+        // click handler has already rendered the old roster.
+        if (this.neo.activeInvTab === 'allies' && this.neo.isPanelOpen?.(this.neo.ui?.invPanel)
+          && this.lastAllyPanelTick !== serverTick) {
+          this.lastAllyPanelTick = serverTick;
+          this.neo.renderInventoryPanel?.();
+        }
       }
       this.neo.activePlayerEffects = this._projectActivePlayerEffects(now);
       const authoritativeProjectiles = this._stablePresentationEntities(
@@ -4030,6 +4056,7 @@
       const visibleRoomId = viewpointPlayer?.roomId || authorityFloorState.currentRoomId;
       const floorState = { ...authorityFloorState, currentRoomId: visibleRoomId };
       const enemies = this._renderedEntities('enemies', now);
+      const allies = this._renderedEntities('allies', now);
       const projectiles = this._renderedEntities('projectiles', now);
       const pickups = state?.pickups || {};
       const localPlayer = players[localPlayerId];
@@ -4062,7 +4089,7 @@
       this._updateUpgradeDwell(localPlayer, state, frameDelta);
       this._updateLocalBeamAngle(localPlayer, frameDelta);
       this._syncAutomaticChestInteraction(localPlayer, state);
-      this._syncNeoPresentationFloor(floorState, enemies, pickups, state);
+      this._syncNeoPresentationFloor(floorState, enemies, pickups, state, allies);
       this._syncCampaignPresentationEntities(players, projectiles, localPlayerId, state, frameDelta, visibleRoomId);
       this._syncHeldChargePresentation(localPlayer, state, now);
       const authorityStruggle = state?.beamStruggles?.[localPlayerId];
@@ -4121,7 +4148,7 @@
       this.camera.y += (targetY - this.camera.y) * smoothing;
     }
 
-    _syncNeoPresentationFloor(floorState, enemies, pickups, state) {
+    _syncNeoPresentationFloor(floorState, enemies, pickups, state, allies = state?.allies) {
       const layoutRooms = floorState.layout?.rooms || [];
       const visited = new Set(floorState.visitedRoomIds || []);
       const previousRoomId = this.neo.currentRoom?.id || null;
@@ -4231,14 +4258,17 @@
           return adapted;
         },
       );
-      this.neo.allies = Object.fromEntries(Object.values(state?.allies || {})
-        .filter(ally => ally && ally.roomId === floorState.currentRoomId && ally.status !== 'dead')
-        .map(ally => [ally.id, {
+      this._stablePresentationEntities(
+        this.presentationAllyActors,
+        Object.values(allies || {}).filter(ally => ally && ally.roomId === floorState.currentRoomId && ally.status !== 'dead'),
+        ally => ({
           ...ally,
           r: Number(ally.radius || ally.r || 13),
           hp: Number(ally.health ?? ally.hp ?? 0),
           max: Math.max(1, Number(ally.maxHealth ?? ally.max ?? 1)),
-        }]));
+        }),
+      );
+      this.neo.allies = Object.fromEntries(this.presentationAllyActors);
       // A dead authority enemy is a *source* for one campaign corpse, not a
       // static render proxy. Reapplying its frozen death position and age on
       // every snapshot used to cancel updateDeadBodies() before it could launch

@@ -61,6 +61,7 @@ let playerLight = null;
 // Entity pools: Map<gameObject, THREE.Object3D>
 const pools = {
   players: new Map(),
+  allies: new Map(),
   enemies: new Map(),
   storyActors: new Map(),
   projectiles: new Map(),
@@ -1935,6 +1936,49 @@ function syncPlayer() {
   if (playerLight) playerLight.position.set(x, 130, z);
 }
 
+function syncActorLabel(group, text, color, height, scale) {
+  let label = group.getObjectByName('actor-label');
+  if (!text) {
+    if (label) label.visible = false;
+    return;
+  }
+  if (!label) {
+    label = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, depthTest: false }));
+    label.name = 'actor-label';
+    label.renderOrder = 12;
+    group.add(label);
+  }
+  label.visible = true;
+  const entry = getTextTexture(text, color);
+  if (label.material.map !== entry.texture) {
+    label.material.map = entry.texture;
+    label.material.needsUpdate = true;
+  }
+  label.position.set(0, height, 0);
+  label.scale.set(entry.w * scale, entry.h * scale, 1);
+  return label;
+}
+
+function syncAllies() {
+  syncPool(
+    pools.allies,
+    Neo.getActiveAllies?.() || [],
+    ally => makeActorGroup(ally.spriteKey, ally.radius || 13),
+    (ally, group) => {
+      const radius = ally.radius || 13;
+      const frame = Neo.getActorSpriteFrameKey?.(ally.spriteKey, ally, { stepRate: 12, seedKey: ally.id }) || ally.spriteKey;
+      group.position.set(ally.x, 0, ally.y);
+      updateActorSprite(group, frame, radius, ally.vx < 0, walkBob(ally, ally.x));
+      const text = `${ally.name}  ${Math.ceil(ally.health)}/${Math.ceil(ally.maxHealth)}`;
+      // Both sprites face the camera. Offset the label in its billboard plane
+      // so a steep third-person camera cannot project it across the body.
+      const body = group.getObjectByName('body');
+      const label = syncActorLabel(group, text, '#8dffbd', body.position.y, 0.45);
+      label.center.set(0.5, -(body.scale.y + 3) / label.scale.y);
+    },
+  );
+}
+
 // The browser's regular player-slot projection is also the source of truth for
 // network peers.  Synchronize those actors into the same Three.js scene as the
 // local player so first- and third-person modes do not need a multiplayer-only
@@ -2028,26 +2072,8 @@ function syncOtherPlayers() {
       }
       syncPlayerDashTrail(actor, frameKey, flip);
       syncRemoteMeleeIndicator(actor);
-      let label = group.getObjectByName('player-label');
       const labelText = downed ? `${slot?.label || 'PLAYER'} — DOWN` : String(slot?.label || '');
-      if (!label && labelText) {
-        label = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, depthTest: false }));
-        label.name = 'player-label';
-        label.renderOrder = 12;
-        group.add(label);
-      }
-      if (label) {
-        label.visible = !!labelText;
-        if (labelText) {
-          const entry = getTextTexture(labelText, downed ? '#ff8090' : (slot?.color || '#dff7ff'));
-          if (label.material.map !== entry.texture) {
-            label.material.map = entry.texture;
-            label.material.needsUpdate = true;
-          }
-          label.position.set(0, (actor.r || 14) * SPRITE_SIZE_MULT + 34, 0);
-          label.scale.set(entry.w * 0.72, entry.h * 0.72, 1);
-        }
-      }
+      syncActorLabel(group, labelText, downed ? '#ff8090' : (slot?.color || '#dff7ff'), (actor.r || 14) * SPRITE_SIZE_MULT + 34, 0.72);
       const shadow = group.getObjectByName('shadow');
       if (shadow) {
         const dashScale = Number(actor.dashTime || 0) > 0 ? 1.18 : 1;
@@ -5123,6 +5149,7 @@ function render() {
     if (ambientLight) ambientLight.intensity = 0.92 - Math.min(0.45, darkness * 2.2);
 
     syncOtherPlayers();
+    syncAllies();
     syncEnemies();
     syncStoryActors();
     syncProjectiles();
@@ -5264,6 +5291,7 @@ Neo.threeRenderer = {
     roomChildren: roomGroup?.children?.length,
     justiceBlades: pools.justiceBlades.size,
     otherPlayers: pools.players.size,
+    allies: pools.allies.size,
     aimTarget: pointerAimActor ? { x: pointerAimActor.x, y: pointerAimActor.y } : null,
     fadedScenery: (sceneryByCamera.get(Neo.isSplitScreen?.() ? splitCameras[0] : camera) || []).filter(entry => entry.opacity < 0.99).length,
     beams: beamMeshes.length,
