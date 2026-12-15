@@ -953,6 +953,15 @@ export class MultiplayerRoom {
 }
 
 const NOTICES = [
+    {
+    id: 'release-1-1',
+    type: 'update',
+    date: '2026-12-15',
+    title: "Release 1.1",
+    body: "NEO NYKE Release 1.1 is here. bug fix for particles and allies on multiplayer",
+    accent: '#7ff4c4',
+  },
+  
   {
     id: 'release-1-0',
     type: 'update',
